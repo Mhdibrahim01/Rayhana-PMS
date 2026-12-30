@@ -7,7 +7,7 @@
 
 const path = require('path');
 const os   = require('os');
-const db   = require('./db');
+const db   = require('../db');
 
 function today(offsetDays) {
   offsetDays = offsetDays || 0;
@@ -29,7 +29,7 @@ async function seed() {
   await db.init(dbPath);
   console.log('DB connected: ' + dbPath);
 
-  const conn   = require('./db/connection');
+  const conn   = require('../db/connection');
   const rawDb  = conn.db;
   const qOne   = conn.queryOne;
   const qAll   = conn.queryAll;

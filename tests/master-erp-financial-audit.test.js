@@ -1010,7 +1010,7 @@ test('Suite 5: Invoice recording, voucher/receipt/account numbers, branding CR/V
       createElement: () => makeEl('dyn'),
       body: { insertAdjacentHTML() {}, appendChild() {} }
     };
-    const groupsCode = fs.readFileSync(path.join(__dirname, '..', 'dashboard-groups.js'), 'utf8');
+    const groupsCode = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/dashboard-groups.js'), 'utf8');
     vm.runInNewContext(groupsCode, {
       window: sandboxWindow,
       document: sandboxDoc,
@@ -2199,8 +2199,8 @@ test('Suite 10: Individual invoice rendering & math (daily, monthly, early check
     // ---------------- Mount REAL dashboard.js inside sandboxed VM ----------------
     const brandingJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'branding.json'), 'utf8'));
     const activeBrand = brandingJson.brands[brandingJson.activeBrand];
-    const dashboardAppSrc = fs.readFileSync(path.join(__dirname, '..', 'dashboard-app.js'), 'utf8');
-    const dashboardSrc = fs.readFileSync(path.join(__dirname, '..', 'dashboard.js'), 'utf8');
+    const dashboardAppSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/dashboard-app.js'), 'utf8');
+    const dashboardSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/dashboard.js'), 'utf8');
 
     const domMap = new Map();
     const createStubEl = (id = '') => {

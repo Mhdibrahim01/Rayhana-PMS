@@ -157,7 +157,12 @@
           const logoEl = document.getElementById('login-brand-logo');
           const titleEl = document.getElementById('login-brand-title');
           const subEl = document.getElementById('login-brand-subtitle');
-          if (logoEl && brand.logo) logoEl.src = brand.logo;
+          if (logoEl && brand.logo) {
+            const logoSrc = String(brand.logo);
+            logoEl.src = /^(?:data:|https?:|file:|\/|\.\.\/)/i.test(logoSrc)
+              ? logoSrc
+              : `../../${logoSrc.replace(/^\.?\//, '')}`;
+          }
           if (titleEl && brand.nameAr) titleEl.textContent = brand.nameAr;
           if (subEl) subEl.textContent = `${brand.nameEn || ''} • ${brand.subtitle || 'نظام إدارة الحجوزات الفندقية'}`;
           document.title = `تسجيل الدخول | ${brand.nameAr} - ${brand.nameEn || ''}`;

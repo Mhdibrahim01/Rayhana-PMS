@@ -51,7 +51,7 @@ function createCommandPaletteEnv(mockState = {}, mockHelpers = {}, mockApi = nul
     readyState: 'complete'
   };
 
-  const code = fs.readFileSync(path.resolve(__dirname, '../command-palette.js'), 'utf8');
+  const code = fs.readFileSync(path.resolve(__dirname, '../src/renderer/command-palette.js'), 'utf8');
   const context = vm.createContext({
     window: windowMock,
     document: documentMock,
@@ -1168,7 +1168,7 @@ test('Smart Command Palette (Ctrl+K) & Attention Inbox Unit Tests', async t => {
         setInterval: () => {}
       };
 
-      const code = fs.readFileSync(path.resolve(__dirname, '../command-palette.js'), 'utf8');
+      const code = fs.readFileSync(path.resolve(__dirname, '../src/renderer/command-palette.js'), 'utf8');
       vm.runInNewContext(code, {
         window: windowMock,
         document: documentMock,
@@ -1264,7 +1264,7 @@ test('Smart Command Palette (Ctrl+K) & Attention Inbox Unit Tests', async t => {
         disconnect() {}
       }
 
-      const hotkeysCode = fs.readFileSync(path.resolve(__dirname, '../hotkeys.js'), 'utf8');
+      const hotkeysCode = fs.readFileSync(path.resolve(__dirname, '../src/renderer/hotkeys.js'), 'utf8');
       vm.runInNewContext(hotkeysCode, {
         window: windowMock,
         document: documentMock,

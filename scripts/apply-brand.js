@@ -148,8 +148,8 @@ function applyBrand(targetBrandId) {
     fs.writeFileSync(PACKAGE_PATH, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
   }
 
-  // 4. Update static titles and headings in dashboard.html and login.html
-  const dashboardHtmlPath = path.join(ROOT_DIR, 'dashboard.html');
+  // 4. Update static titles and headings in src/pages/dashboard.html and src/pages/login.html
+  const dashboardHtmlPath = path.join(ROOT_DIR, 'src', 'pages', 'dashboard.html');
   if (fs.existsSync(dashboardHtmlPath)) {
     let dHtml = fs.readFileSync(dashboardHtmlPath, 'utf8');
     dHtml = dHtml.replace(/<title>.*?<\/title>/, `<title>لوحة التحكم | ${brand.nameAr} - ${brand.nameEn || ''}</title>`);
@@ -160,7 +160,7 @@ function applyBrand(targetBrandId) {
     fs.writeFileSync(dashboardHtmlPath, dHtml, 'utf8');
   }
 
-  const loginHtmlPath = path.join(ROOT_DIR, 'login.html');
+  const loginHtmlPath = path.join(ROOT_DIR, 'src', 'pages', 'login.html');
   if (fs.existsSync(loginHtmlPath)) {
     let lHtml = fs.readFileSync(loginHtmlPath, 'utf8');
     lHtml = lHtml.replace(/<title>.*?<\/title>/, `<title>تسجيل الدخول | ${brand.nameAr} - ${brand.nameEn || ''}</title>`);

@@ -664,14 +664,14 @@
             <div>
               <strong>ختم المؤسسة</strong>
               ${(brand.showSeal !== false && brand.seal)
-                ? `<img class="stmt-seal-img" src="${brand.seal}" alt="الختم">`
+                ? `<img class="stmt-seal-img" src="${App?.Helpers?.resolveAssetPath ? App.Helpers.resolveAssetPath(brand.seal) : brand.seal}" alt="الختم">`
                 : '<div class="stmt-sig-line"></div>'}
             </div>
           ` : ''}
           <div>
             <strong>${showMonthlySeal ? 'توقيع الموظف' : 'توقيع المسؤول'}</strong>
             <div class="stmt-sig-line">
-              ${(showMonthlySeal && brand.showSignature !== false && brand.signature) ? `<img src="${brand.signature}" alt="التوقيع" style="max-height:36px; object-fit:contain;">` : ''}
+              ${(showMonthlySeal && brand.showSignature !== false && brand.signature) ? `<img src="${App?.Helpers?.resolveAssetPath ? App.Helpers.resolveAssetPath(brand.signature) : brand.signature}" alt="التوقيع" style="max-height:36px; object-fit:contain;">` : ''}
             </div>
           </div>
           <div>

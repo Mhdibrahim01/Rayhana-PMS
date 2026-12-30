@@ -22,12 +22,12 @@ function toDataUrl(file) {
 }
 function embedAssets(html) {
   if (!html) return '';
-  return html.replace(/src=["'](assets\/[^"']+)["']/g, (match, assetPath) => {
+  return html.replace(/src=["'](?:\.\.\/\.\.\/)?(assets\/[^"']+)["']/g, (match, assetPath) => {
     const dataUrl = toDataUrl(assetPath);
     return dataUrl ? `src="${dataUrl}"` : match;
   })
-  .replace(/assets\/seal\.svg/g, () => toDataUrl('seal.svg'))
-  .replace(/assets\/signature\.svg/g, () => toDataUrl('signature.svg'));
+  .replace(/(?:\.\.\/\.\.\/)?assets\/seal\.svg/g, () => toDataUrl('seal.svg'))
+  .replace(/(?:\.\.\/\.\.\/)?assets\/signature\.svg/g, () => toDataUrl('signature.svg'));
 }
 module.exports = function registerSystemIpc(ipcMain, { app, BrowserWindow, dialog, shell, db, backupScheduler, session, helpers }) {
   // 8. System Info & Database Path

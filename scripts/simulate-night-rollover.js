@@ -12,7 +12,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const appDb = require('../db');
 const connection = require('../db/connection');
-const { createBusinessDayScheduler, shouldBeBusinessDate } = require('../businessDayScheduler');
+const { createBusinessDayScheduler, shouldBeBusinessDate } = require('../services/businessDayScheduler');
 
 function separator(title) {
   console.log('\n' + '='.repeat(60));

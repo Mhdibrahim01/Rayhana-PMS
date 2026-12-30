@@ -9,7 +9,7 @@ const { assertDatabaseIntegrity, withSafeDatabase } = require('./helpers/safe-te
 
 test('early morning check-in invoicing and calendar date display', async t => {
   await t.test('dashboard.js contains explicit early morning labels and explanatory notes', () => {
-    const dashboardPath = path.join(__dirname, '..', 'dashboard.js');
+    const dashboardPath = path.join(__dirname, '..', 'src/renderer/dashboard.js');
     const content = fs.readFileSync(dashboardPath, 'utf8');
 
     assert.ok(
@@ -25,14 +25,14 @@ test('early morning check-in invoicing and calendar date display', async t => {
       'Invoice must include explanatory note: (تشمل مبيت الليلة السابقة - دخول فجر مبكر)'
     );
 
-    const reservationsPath = path.join(__dirname, '..', 'dashboard-reservations.js');
+    const reservationsPath = path.join(__dirname, '..', 'src/renderer/dashboard-reservations.js');
     const reservationsContent = fs.readFileSync(reservationsPath, 'utf8');
     assert.ok(
       reservationsContent.includes('getActualCheckinCalendarDate(r)') && reservationsContent.includes("'وصول فعلي:'"),
       'Reservation list must show the actual hotel-local arrival date for early morning check-ins'
     );
 
-    const overviewPath = path.join(__dirname, '..', 'dashboard-overview.js');
+    const overviewPath = path.join(__dirname, '..', 'src/renderer/dashboard-overview.js');
     const overviewContent = fs.readFileSync(overviewPath, 'utf8');
     assert.ok(
       overviewContent.includes('getActualArrivalCalendarDate(r)') && overviewContent.includes("isEarlyMorningCheckin ? 'فعلي' : 'من'"),

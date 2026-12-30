@@ -100,11 +100,12 @@
     pendingSealDataUrl = null;
     pendingSignatureDataUrl = null;
 
-    if (logoEl && brand.logo) logoEl.src = brand.logo;
+    const resolveAsset = (p) => (App?.Helpers?.resolveAssetPath ? App.Helpers.resolveAssetPath(p) : (p || ''));
+    if (logoEl && brand.logo) logoEl.src = resolveAsset(brand.logo);
     if (nameEl && brand.nameAr) nameEl.textContent = brand.nameAr;
     if (compEl && brand.companyAr) compEl.textContent = brand.companyAr;
-    if (sealEl) sealEl.src = brand.seal || '';
-    if (sigEl) sigEl.src = brand.signature || '';
+    if (sealEl) sealEl.src = resolveAsset(brand.seal || '');
+    if (sigEl) sigEl.src = resolveAsset(brand.signature || '');
 
     const toggleSeal = document.getElementById('brand-toggle-seal');
     if (toggleSeal) toggleSeal.checked = (brand.showSeal !== false);

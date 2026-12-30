@@ -240,7 +240,7 @@ test('Financial Ledger Integrity & Life Cycle Fixes (F-03, F-04, F-05, F-08, F-0
   await t.test('[F-16] dashboard-rooms.js renders legacy deposit warning badge', () => {
     const fs = require('node:fs');
     const path = require('node:path');
-    const content = fs.readFileSync(path.join(__dirname, '..', 'dashboard-rooms.js'), 'utf8');
+    const content = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/dashboard-rooms.js'), 'utf8');
     assert.ok(content.includes('deposit-legacy-badge'), 'dashboard-rooms.js must contain deposit-legacy-badge');
     assert.ok(content.includes('(قديم ⚠️)'), 'dashboard-rooms.js must render (قديم ⚠️)');
   });

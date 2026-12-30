@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const db = require('./db');
+const db = require('../db');
 
 async function resetDatabase() {
   const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');

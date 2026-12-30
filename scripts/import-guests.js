@@ -18,7 +18,7 @@ const defaultAppData = process.env.APPDATA || (process.platform === 'darwin' ? p
 const dbDir = path.join(defaultAppData, 'rayhana-suites');
 const dbPath = path.join(dbDir, 'rayhana_erp.sqlite');
 
-const db = require('./db.js');
+const db = require('../db.js');
 
 async function run() {
   console.log('====================================================');

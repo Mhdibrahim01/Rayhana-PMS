@@ -17,7 +17,7 @@ function uniqueGuest() {
 test('settlement, deposit, and invoice audit points (#3, #4, #9)', async t => {
 
   await t.test('Point #9: dashboard.js renders clear "رصيد دائن للنزيل (مستحق له)" and prominent styling', () => {
-    const filePath = path.join(__dirname, '..', 'dashboard.js');
+    const filePath = path.join(__dirname, '..', 'src/renderer/dashboard.js');
     const content = fs.readFileSync(filePath, 'utf8');
 
     // 1. Invoice text for credit balance
