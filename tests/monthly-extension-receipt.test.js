@@ -111,8 +111,8 @@ test('monthly extension receipts: independent receipt cycle & clean accounting',
     });
 
     await t.test('UI markup and scripts: strict absence of "رسوم التمديد بالسعر اليومي" and presence of tabs', () => {
-      const dashboardSrc = fs.readFileSync(path.join(__dirname, '../dashboard.js'), 'utf8');
-      const dashboardHtml = fs.readFileSync(path.join(__dirname, '../dashboard.html'), 'utf8');
+      const dashboardSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/dashboard.js'), 'utf8');
+      const dashboardHtml = fs.readFileSync(path.join(__dirname, '../src/pages/dashboard.html'), 'utf8');
 
       // Strict requirement: Never say "رسوم التمديد بالسعر اليومي"
       assert.ok(!dashboardSrc.includes('رسوم التمديد بالسعر اليومي'), 'dashboard.js must NOT contain "رسوم التمديد بالسعر اليومي"');

@@ -1707,7 +1707,7 @@
             <div class="receipt-signature-cell">
               <strong>ختم المؤسسة</strong>
               ${(brand.showSeal !== false && brand.seal)
-                ? `<img class="receipt-seal" src="${brand.seal}" alt="الختم">`
+                ? `<img class="receipt-seal" src="${App?.Helpers?.resolveAssetPath ? App.Helpers.resolveAssetPath(brand.seal) : brand.seal}" alt="الختم">`
                 : '<div style="height:50px; border:1px dashed #cbd5e1; border-radius:6px; margin:4px auto 0; width:130px; display:flex; align-items:center; justify-content:center; color:#94a3b8; font-size:0.75rem;">(ختم يدوي)</div>'}
             </div>
           ` : ''}
@@ -1715,7 +1715,7 @@
             <strong>${useMonthlyHeader ? 'توقيع الموظف' : 'توقيع المسؤول'}</strong>
             <div class="receipt-signature-line receipt-staff-signature-line">
               ${(useMonthlyHeader && brand.showSignature !== false && brand.signature)
-                ? `<img src="${brand.signature}" alt="التوقيع">`
+                ? `<img src="${App?.Helpers?.resolveAssetPath ? App.Helpers.resolveAssetPath(brand.signature) : brand.signature}" alt="التوقيع">`
                 : ''}
             </div>
           </div>

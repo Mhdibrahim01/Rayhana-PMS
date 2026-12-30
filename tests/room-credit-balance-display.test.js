@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const roomsJs = fs.readFileSync(path.join(ROOT, 'dashboard-rooms.js'), 'utf8');
+const roomsJs = fs.readFileSync(path.join(ROOT, 'src/renderer/dashboard-rooms.js'), 'utf8');
 
 test('dashboard-rooms: room card payment summary does not clamp credit balances', () => {
   // Ensure rawRemaining is computed and checked for credit threshold

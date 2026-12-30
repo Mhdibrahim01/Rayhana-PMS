@@ -90,13 +90,13 @@ test('international phone numbers and independent monthly branding profile', asy
       assert.ok(hotel1.monthlyAddress, 'hotel_1 must have monthlyAddress');
       assert.ok(hotel1.monthlyPostalCode, 'hotel_1 must have monthlyPostalCode');
 
-      const dashboardHtml = fs.readFileSync(path.join(__dirname, '../dashboard.html'), 'utf8');
+      const dashboardHtml = fs.readFileSync(path.join(__dirname, '../src/pages/dashboard.html'), 'utf8');
       assert.ok(dashboardHtml.includes('id="brand-edit-monthly-cr"'), 'HTML must have brand-edit-monthly-cr');
       assert.ok(dashboardHtml.includes('id="brand-edit-monthly-phone"'), 'HTML must have brand-edit-monthly-phone');
       assert.ok(dashboardHtml.includes('id="brand-edit-monthly-vat"'), 'HTML must have brand-edit-monthly-vat');
       assert.ok(dashboardHtml.includes('id="brand-edit-monthly-address"'), 'HTML must have brand-edit-monthly-address');
 
-      const dashboardJs = fs.readFileSync(path.join(__dirname, '../dashboard.js'), 'utf8');
+      const dashboardJs = fs.readFileSync(path.join(__dirname, '../src/renderer/dashboard.js'), 'utf8');
       assert.ok(dashboardJs.includes('activeBrand.monthlyCrNumber'), 'dashboard.js must support activeBrand.monthlyCrNumber');
       assert.ok(dashboardJs.includes('activeBrand.monthlyPhone'), 'dashboard.js must support activeBrand.monthlyPhone');
       assert.ok(!dashboardJs.includes('activeBrand.logo ? `<img'), 'hotel logo badge must be omitted from receipt headers');

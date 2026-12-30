@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 function loadDashboardAppHelpers() {
   const windowObj = {};
-  const filePath = path.join(__dirname, '..', 'dashboard-app.js');
+  const filePath = path.join(__dirname, '..', 'src/renderer/dashboard-app.js');
   const code = fs.readFileSync(filePath, 'utf8');
   vm.runInNewContext(code, {
     window: windowObj,
@@ -244,7 +244,7 @@ test('filterShiftAuditReport handles non-matching query cleanly', () => {
 });
 
 test('dashboard.js integration checks for shift audit search UI', () => {
-  const dashContent = fs.readFileSync(path.join(__dirname, '..', 'dashboard.js'), 'utf8');
+  const dashContent = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/dashboard.js'), 'utf8');
 
   // Verify search input & clear button
   assert.ok(dashContent.includes('id="shift-audit-search-input"'), 'dashboard.js must contain search input element');

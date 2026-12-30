@@ -1665,8 +1665,13 @@
               </div>
 
               <div class="receipt-signature-row ${isMonthly ? 'receipt-signature-monthly' : ''}" dir="rtl">
-                ${isMonthly ? `<div class="receipt-signature-cell"><strong>ختم المؤسسة</strong>${(activeBrand.showSeal !== false && activeBrand.seal) ? `<img class="receipt-seal" src="${activeBrand.seal}" alt="الختم" onerror="this.style.display='none'">` : '<div style="height: 50px; border: 1px dashed #cbd5e1; border-radius: 6px; margin: 4px auto 0; max-width: 130px; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 0.75rem;">(ختم يدوي)</div>'}</div>` : ''}
-                <div class="receipt-signature-cell"><strong>توقيع الموظف</strong><div class="receipt-signature-line receipt-staff-signature-line">${(isMonthly && activeBrand.showSignature !== false && activeBrand.signature) ? `<img src="${activeBrand.signature}" alt="التوقيع" onerror="this.style.display='none'">` : ''}</div></div>
+                ${(() => {
+                  const resolveAsset = (p) => (window.DashboardApp?.Helpers?.resolveAssetPath ? window.DashboardApp.Helpers.resolveAssetPath(p) : (p || ''));
+                  const sealSrc = resolveAsset(activeBrand.seal);
+                  const signatureSrc = resolveAsset(activeBrand.signature);
+                  return `${isMonthly ? `<div class="receipt-signature-cell"><strong>ختم المؤسسة</strong>${(activeBrand.showSeal !== false && sealSrc) ? `<img class="receipt-seal" src="${sealSrc}" alt="الختم" onerror="this.style.display='none'">` : '<div style="height: 50px; border: 1px dashed #cbd5e1; border-radius: 6px; margin: 4px auto 0; max-width: 130px; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 0.75rem;">(ختم يدوي)</div>'}</div>` : ''}
+                <div class="receipt-signature-cell"><strong>توقيع الموظف</strong><div class="receipt-signature-line receipt-staff-signature-line">${(isMonthly && activeBrand.showSignature !== false && signatureSrc) ? `<img src="${signatureSrc}" alt="التوقيع" onerror="this.style.display='none'">` : ''}</div></div>`;
+                })()}
                 <div class="receipt-signature-cell receipt-receiver-signature"><strong>${isMonthly ? 'توقيع المستأجر' : 'توقيع المستلم'}</strong><div class="receipt-signature-line"></div><small>بتوقيعي أقر بالاطلاع على الشروط أعلاه والموافقة عليها.</small></div>
               </div>
 

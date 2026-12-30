@@ -96,7 +96,7 @@ test('monthly receipt header: renderer data layer', async t => {
     await t.test('dashboard.js contains complete monthly voucher prototype elements', () => {
       const fs = require('node:fs');
       const path = require('node:path');
-      const dashboardSrc = fs.readFileSync(path.join(__dirname, '../dashboard.js'), 'utf8');
+      const dashboardSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/dashboard.js'), 'utf8');
 
       assert.ok(dashboardSrc.includes('مؤسسة مكتب شمس المنازل للخدمات العقارية'), 'Institution title present');
       assert.ok(dashboardSrc.includes('الرقم الموحد: 7038955915'), 'Unified number present');
@@ -114,7 +114,7 @@ test('monthly receipt header: renderer data layer', async t => {
       const fs = require('node:fs');
       const path = require('node:path');
       const vm = require('node:vm');
-      const dashboardAppSrc = fs.readFileSync(path.join(__dirname, '../dashboard-app.js'), 'utf8');
+      const dashboardAppSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/dashboard-app.js'), 'utf8');
       const sandbox = { window: {} };
       vm.runInNewContext(dashboardAppSrc, sandbox, { filename: 'dashboard-app.js' });
 
@@ -136,7 +136,7 @@ test('monthly receipt header: renderer data layer', async t => {
     await t.test('dashboard.js formatReceiptDateTime converts SQLite UTC timestamps to local time', () => {
       const fs = require('node:fs');
       const path = require('node:path');
-      const dashboardSrc = fs.readFileSync(path.join(__dirname, '../dashboard.js'), 'utf8');
+      const dashboardSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/dashboard.js'), 'utf8');
 
       assert.ok(
         dashboardSrc.includes('parseStoredTimestamp(normalizedValue)'),
@@ -147,7 +147,7 @@ test('monthly receipt header: renderer data layer', async t => {
     await t.test('single cycle monthly receipt includes discount line, gross total, and correct net', () => {
       const fs = require('node:fs');
       const path = require('node:path');
-      const dashboardSrc = fs.readFileSync(path.join(__dirname, '../dashboard.js'), 'utf8');
+      const dashboardSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/dashboard.js'), 'utf8');
 
       // Verify that single-cycle view handles cycleDiscount in both items table and totals card
       assert.ok(dashboardSrc.includes('cycleGrossCharge'), 'invoice calculates cycleGrossCharge for cycle lines');

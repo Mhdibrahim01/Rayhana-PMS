@@ -7,7 +7,7 @@ const {
   createBusinessDayScheduler,
   shouldBeBusinessDate,
   addCalendarDay
-} = require('../businessDayScheduler');
+} = require('../services/businessDayScheduler');
 const { addRoom, createReservation } = require('./helpers/fixtures');
 const { assertDatabaseIntegrity, withSafeDatabase } = require('./helpers/safe-temp-db');
 const { FakeIpcMain, createFakeDeps } = require('./helpers/fake-ipc');

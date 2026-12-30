@@ -190,7 +190,7 @@ test('Multi-Brand IPC Handlers & Access Control', async (t) => {
 
 test('White-Label Neutralization in UI Modals and Templates', async (t) => {
   await t.test('dashboard.html operational modals do not leak hardcoded brand strings', () => {
-    const dashboardHtml = fs.readFileSync(path.join(ROOT_DIR, 'dashboard.html'), 'utf8');
+    const dashboardHtml = fs.readFileSync(path.join(ROOT_DIR, 'src/pages/dashboard.html'), 'utf8');
 
     // Payment modal subtitle
     assert.doesNotMatch(dashboardHtml, /ريحانة للوحدات السكنية - سند سداد حجز/);
@@ -202,7 +202,7 @@ test('White-Label Neutralization in UI Modals and Templates', async (t) => {
   });
 
   await t.test('dashboard.js topbar section titleMap does not hardcode brand in overview', () => {
-    const dashboardJs = fs.readFileSync(path.join(ROOT_DIR, 'dashboard.js'), 'utf8');
+    const dashboardJs = fs.readFileSync(path.join(ROOT_DIR, 'src/renderer/dashboard.js'), 'utf8');
     assert.doesNotMatch(dashboardJs, /overview:\s*\['ريحانة للوحدات السكنية'/);
   });
 });

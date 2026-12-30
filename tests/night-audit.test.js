@@ -96,7 +96,7 @@ test('restoring a pre-audit backup restores its Business Date', async () => {
 test('both restore controls refresh the displayed Business Date', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const dashboardSrc = fs.readFileSync(path.join(__dirname, '../dashboard.js'), 'utf8');
+  const dashboardSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/dashboard.js'), 'utf8');
   const refreshesBeforeOverview = dashboardSrc.match(/await refreshHotelBusinessState\(\);\s*await window\.DashboardApp\.Helpers\.loadOverviewData\(\);/g) || [];
   assert.ok(refreshesBeforeOverview.length >= 2,
     'both restore controls reload the Business Date before refreshing dashboard data');

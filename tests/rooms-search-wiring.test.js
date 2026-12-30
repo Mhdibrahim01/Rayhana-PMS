@@ -19,9 +19,9 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const html = fs.readFileSync(path.join(ROOT, 'dashboard.html'), 'utf8');
-const dash = fs.readFileSync(path.join(ROOT, 'dashboard.js'), 'utf8');
-const rooms = fs.readFileSync(path.join(ROOT, 'dashboard-rooms.js'), 'utf8');
+const html = fs.readFileSync(path.join(ROOT, 'src/pages/dashboard.html'), 'utf8');
+const dash = fs.readFileSync(path.join(ROOT, 'src/renderer/dashboard.js'), 'utf8');
+const rooms = fs.readFileSync(path.join(ROOT, 'src/renderer/dashboard-rooms.js'), 'utf8');
 
 test('rooms search: the element id in the markup exists exactly once', () => {
   const ids = [...html.matchAll(/id="([^"]*search-rooms[^"]*)"/g)].map((m) => m[1]);

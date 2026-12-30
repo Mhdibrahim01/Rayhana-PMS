@@ -6,13 +6,13 @@ const path = require('node:path');
 const test = require('node:test');
 
 test('F-18: Expected checkout time and day-use cutoff policies', async t => {
-  const appPath = path.join(__dirname, '..', 'dashboard-app.js');
+  const appPath = path.join(__dirname, '..', 'src/renderer/dashboard-app.js');
   const appContent = fs.readFileSync(appPath, 'utf8');
 
-  const resPath = path.join(__dirname, '..', 'dashboard-reservations.js');
+  const resPath = path.join(__dirname, '..', 'src/renderer/dashboard-reservations.js');
   const resContent = fs.readFileSync(resPath, 'utf8');
 
-  const overviewPath = path.join(__dirname, '..', 'dashboard-overview.js');
+  const overviewPath = path.join(__dirname, '..', 'src/renderer/dashboard-overview.js');
   const overviewContent = fs.readFileSync(overviewPath, 'utf8');
 
   await t.test('dashboard-app.js defines and exports getExpectedCheckoutTime helper', () => {

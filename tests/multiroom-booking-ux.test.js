@@ -131,7 +131,7 @@ function loadGroupsUiHarness(apiMock) {
     }
   };
 
-  const code = fs.readFileSync(path.join(ROOT, 'dashboard-groups.js'), 'utf8');
+  const code = fs.readFileSync(path.join(ROOT, 'src/renderer/dashboard-groups.js'), 'utf8');
   vm.runInNewContext(code, {
     window: windowMock,
     document: documentMock,
@@ -154,13 +154,13 @@ function loadGroupsUiHarness(apiMock) {
 }
 
 test('Normal booking modal contains switch-to-multiroom button and quick guest search bar without inline handlers', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'dashboard.html'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'src/pages/dashboard.html'), 'utf8');
   assert.match(html, /id="btn-switch-to-multiroom"/);
   assert.doesNotMatch(html, /id="btn-switch-to-multiroom"[^>]*onclick=/i);
   assert.match(html, /id="res-guest-quick-search"/);
   assert.match(html, /id="res-guest-quick-suggestions"/);
 
-  const reservationsJs = fs.readFileSync(path.join(ROOT, 'dashboard-reservations.js'), 'utf8');
+  const reservationsJs = fs.readFileSync(path.join(ROOT, 'src/renderer/dashboard-reservations.js'), 'utf8');
   assert.match(reservationsJs, /getElementById\('btn-switch-to-multiroom'\)/);
   assert.match(reservationsJs, /openMultiRoomBookingModal\(draft\)/);
   assert.match(reservationsJs, /getElementById\('res-guest-quick-search'\)/);
@@ -332,7 +332,7 @@ test('Switching from normal booking modal transfers draft room, custom rate, dat
 });
 
 test('Multi-room UI never uses native browser confirm/alert/prompt dialogs (prevents Windows Electron input focus freeze)', () => {
-  const groupsJs = fs.readFileSync(path.join(ROOT, 'dashboard-groups.js'), 'utf8');
+  const groupsJs = fs.readFileSync(path.join(ROOT, 'src/renderer/dashboard-groups.js'), 'utf8');
   assert.doesNotMatch(groupsJs, /\bwindow\.(?:confirm|alert|prompt)\s*\(/);
   assert.doesNotMatch(groupsJs, /(?:^|[^.\w])(?:confirm|alert|prompt)\s*\(/m);
   assert.match(groupsJs, /showConfirmDialog/);

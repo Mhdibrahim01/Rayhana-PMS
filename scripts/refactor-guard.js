@@ -40,9 +40,9 @@ function getGlobalFunctionNames(files) {
 }
 
 const KNOWN_DUPLICATES = [
-  { name: 'getLocalDateString', scope: 'main-process', files: ['backupScheduler.js', 'db/connection.js', 'main.js'] },
-  { name: 'init', scope: 'documented-cross-scope', files: ['dashboard.js', 'db/connection.js'] },
-  { name: 'showToast', scope: 'documented-cross-page', files: ['dashboard.js', 'renderer.js'] }
+  { name: 'getLocalDateString', scope: 'main-process', files: ['db/connection.js', 'main.js', 'services/backupScheduler.js'] },
+  { name: 'init', scope: 'documented-cross-scope', files: ['db/connection.js', 'src/renderer/dashboard.js'] },
+  { name: 'showToast', scope: 'documented-cross-page', files: ['src/renderer/dashboard.js', 'src/renderer/renderer.js'] }
 ];
 
 function scriptsLoadedByHtml(files) {
@@ -65,7 +65,7 @@ function scriptsLoadedByHtml(files) {
 function mainProcessFiles(files) {
   return files.filter(file => {
     const rel = relative(file);
-    return rel === 'main.js' || rel === 'preload.js' || rel === 'backupScheduler.js' ||
+    return rel === 'main.js' || rel === 'preload.js' || rel === 'services/backupScheduler.js' ||
       rel === 'db.js' || rel.startsWith('db/') || rel.startsWith('ipc/');
   });
 }
@@ -107,7 +107,7 @@ function collectTopLevelFunctionDuplicates(files) {
 }
 
 function checkDashboardScriptEntries() {
-  const htmlPath = path.join(ROOT, 'dashboard.html');
+  const htmlPath = path.join(ROOT, 'src', 'pages', 'dashboard.html');
   const html = fs.readFileSync(htmlPath, 'utf8');
   const scriptTags = [...html.matchAll(/<script\b([^>]*)>/gi)].map(match => match[1]);
   const dashboardIndex = scriptTags.findIndex(attributes => /\bsrc\s*=\s*["'][^"']*dashboard\.js(?:[?#][^"']*)?["']/i.test(attributes));
