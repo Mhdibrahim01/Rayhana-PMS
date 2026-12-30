@@ -893,10 +893,36 @@
     }
   }
   // =========================================================================
-  // RETURNING GUEST AUTO-FILL SYSTEM (البحث التلقائي عن النزلاء السابقين)
+  // RETURNING GUEST AUTO-FILL & QUICK SEARCH SYSTEM (البحث والاسترجاع التلقائي)
   // =========================================================================
   let lastAutoFilledGuestId = null;
   let autofillDebounceTimer = null;
+  let resGuestSearchTimer = null;
+  let resGuestSearchReqId = 0;
+
+  const resGuestQuickSearch = document.getElementById('res-guest-quick-search');
+  const resGuestQuickSuggestions = document.getElementById('res-guest-quick-suggestions');
+
+  function normalizeArabicDigitsForLookup(val) {
+    return String(val || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  }
+
+  function formatStaysCountAr(stays) {
+    const n = parseInt(stays, 10) || 0;
+    if (n === 0) return 'بدون إقامات سابقة مكتملة';
+    if (n === 1) return 'إقامة سابقة واحدة';
+    if (n === 2) return 'إقامتان سابقتان';
+    if (n >= 3 && n <= 10) return `${n} إقامات سابقة`;
+    return `${n} إقامة سابقة`;
+  }
+
+  function hideResGuestSuggestions() {
+    if (resGuestQuickSuggestions) {
+      resGuestQuickSuggestions.style.display = 'none';
+      resGuestQuickSuggestions.innerHTML = '';
+      resGuestQuickSuggestions._items = [];
+    }
+  }
 
   function resetAutofillBanner() {
     lastAutoFilledGuestId = null;
@@ -906,6 +932,10 @@
     if (bannedGuestWarning) {
       bannedGuestWarning.style.display = 'none';
     }
+    if (resGuestQuickSearch) {
+      resGuestQuickSearch.value = '';
+    }
+    hideResGuestSuggestions();
   }
 
   function highlightField(el) {
@@ -914,9 +944,167 @@
     setTimeout(() => el.classList.remove('input-autofill-highlight'), 1600);
   }
 
-  async function handleGuestAutofill(triggeredBy, eventType) {
-    const phoneVal = guestPhoneInput ? guestPhoneInput.value.trim() : '';
-    const idVal = guestIdNumberInput ? guestIdNumberInput.value.trim() : '';
+  function applyQuickSearchGuest(guest) {
+    if (!guest) return;
+    clearFieldError(guestPhoneInput, guestPhoneError);
+    clearFieldError(guestIdNumberInput, guestIdError);
+
+    lastAutoFilledGuestId = guest.id || null;
+
+    if (guestNameInput && guest.name) {
+      guestNameInput.value = guest.name;
+      highlightField(guestNameInput);
+    }
+    if (guestPhoneInput) {
+      guestPhoneInput.value = guest.phone || '';
+      if (guest.phone) highlightField(guestPhoneInput);
+    }
+    if (guestIdNumberInput) {
+      guestIdNumberInput.value = guest.id_number || '';
+      if (guest.id_number) highlightField(guestIdNumberInput);
+    }
+    if (guestNationalityInput) {
+      const nat = guest.nationality || 'سعودي';
+      if (window.setSelectNationality) {
+        window.setSelectNationality(guestNationalityInput, nat);
+      } else {
+        guestNationalityInput.value = nat;
+      }
+      highlightField(guestNationalityInput);
+    }
+
+    if (bannedGuestWarning) {
+      if (Number(guest.is_banned) === 1) {
+        if (bannedGuestMsg) {
+          const reasonText = guest.ban_reason ? ` (سبب الحظر: ${escapeHtml(guest.ban_reason)})` : '';
+          bannedGuestMsg.innerHTML = `<strong>تنبيه (نزيل محظور):</strong> هذا النزيل مدرج في قائمة الحظر${reasonText}.`;
+        }
+        bannedGuestWarning.style.display = 'flex';
+      } else {
+        bannedGuestWarning.style.display = 'none';
+      }
+    }
+
+    const stays = parseInt(guest.total_stays, 10) || 0;
+    const staysText = formatStaysCountAr(stays);
+    if (autofillGuestStatus && autofillGuestMsg) {
+      autofillGuestMsg.innerHTML = stays > 0
+        ? `<strong>تم اختيار النزيل السابق:</strong> ${escapeHtml(guest.name)} (${staysText}) - تم ملء البيانات تلقائياً.`
+        : `<strong>نزيل مسجل:</strong> ${escapeHtml(guest.name)} (${staysText}) - تم استرجاع البيانات تلقائياً.`;
+      autofillGuestStatus.style.display = 'flex';
+    }
+
+    showToast(`تم اختيار النزيل "${guest.name}" وملء بياناته تلقائياً.`, 'success');
+  }
+
+  async function runResGuestQuickSearch(query) {
+    const q = normalizeArabicDigitsForLookup(String(query || '').trim());
+    if (!resGuestQuickSuggestions) return;
+    if (q.length < 2) {
+      hideResGuestSuggestions();
+      return;
+    }
+
+    const reqId = ++resGuestSearchReqId;
+    try {
+      let list = [];
+      if (typeof window.api.getGuestsPaginated === 'function') {
+        const res = await window.api.getGuestsPaginated({ search: q, page: 1, limit: 10 });
+        if (reqId !== resGuestSearchReqId) return;
+        list = res?.success && Array.isArray(res.data) ? res.data : [];
+      } else if (typeof window.api.getAllGuests === 'function') {
+        const res = await window.api.getAllGuests({ search: q, page: 1, limit: 10 });
+        if (reqId !== resGuestSearchReqId) return;
+        list = res?.success && Array.isArray(res.data) ? res.data : [];
+      } else if (typeof window.api.searchGuest === 'function') {
+        const res = await window.api.searchGuest(q);
+        if (reqId !== resGuestSearchReqId) return;
+        if (res?.success && res.guest) list = [res.guest];
+      }
+
+      if (!list.length) {
+        resGuestQuickSuggestions.innerHTML = '<div style="padding:10px 12px; font-size:0.8rem; color:#64748b; text-align:center;">لا توجد نتائج مطابقة — يمكنك إدخال بيانات النزيل الجديد مباشرة.</div>';
+        resGuestQuickSuggestions._items = [];
+        resGuestQuickSuggestions.style.display = 'block';
+        return;
+      }
+
+      resGuestQuickSuggestions.innerHTML = list.slice(0, 8).map((g, idx) => {
+        const stays = parseInt(g.total_stays, 10) || 0;
+        const staysMeta = stays > 0 ? ` • ${formatStaysCountAr(stays)}` : '';
+        return `
+          <button type="button" class="grp-guest-suggestion-item" data-res-guest-pick-idx="${idx}">
+            <div>
+              <div style="font-weight:800; color:#0f172a;">
+                ${escapeHtml(g.name)}
+                ${Number(g.is_banned) === 1 ? '<span class="badge badge-danger" style="font-size:0.68rem; margin-right:5px;">محظور</span>' : ''}
+              </div>
+              <div style="font-size:0.74rem; color:#64748b;">
+                ${g.phone ? `<bdi dir="ltr">${escapeHtml(g.phone)}</bdi>` : ''}${g.id_number ? ` • هوية: <bdi dir="ltr">${escapeHtml(g.id_number)}</bdi>` : ''}${g.nationality ? ` • ${escapeHtml(g.nationality)}` : ''}${staysMeta}
+              </div>
+            </div>
+            <span style="font-size:0.74rem; font-weight:700; color:#1d4ed8;">اختيار</span>
+          </button>
+        `;
+      }).join('');
+      resGuestQuickSuggestions._items = list.slice(0, 8);
+      resGuestQuickSuggestions.style.display = 'block';
+    } catch (_) {
+      hideResGuestSuggestions();
+    }
+  }
+
+  if (resGuestQuickSearch) {
+    resGuestQuickSearch.addEventListener('input', (e) => {
+      clearTimeout(resGuestSearchTimer);
+      const val = e.target.value;
+      resGuestSearchTimer = setTimeout(() => runResGuestQuickSearch(val), 180);
+    });
+    resGuestQuickSearch.addEventListener('focus', (e) => {
+      const val = String(e.target.value || '').trim();
+      if (val.length >= 2) runResGuestQuickSearch(val);
+    });
+    resGuestQuickSearch.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const firstMatch = resGuestQuickSuggestions?._items?.[0];
+        if (firstMatch) {
+          applyQuickSearchGuest(firstMatch);
+          resGuestQuickSearch.value = '';
+          hideResGuestSuggestions();
+        } else if (resGuestQuickSearch.value.trim().length >= 2) {
+          runResGuestQuickSearch(resGuestQuickSearch.value);
+        }
+      } else if (e.key === 'Escape' && resGuestQuickSuggestions?.style.display === 'block') {
+        e.stopPropagation();
+        hideResGuestSuggestions();
+      }
+    });
+  }
+
+  if (resGuestQuickSuggestions) {
+    resGuestQuickSuggestions.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-res-guest-pick-idx]');
+      if (!btn) return;
+      const idx = parseInt(btn.dataset.resGuestPickIdx, 10);
+      const picked = resGuestQuickSuggestions._items?.[idx];
+      if (picked) {
+        applyQuickSearchGuest(picked);
+        if (resGuestQuickSearch) resGuestQuickSearch.value = '';
+      }
+      hideResGuestSuggestions();
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (resGuestQuickSuggestions?.style.display === 'block' && !e.target.closest('.grp-guest-search-wrap')) {
+      hideResGuestSuggestions();
+    }
+  });
+
+  async function handleGuestAutofill(triggeredBy) {
+    const phoneVal = normalizeArabicDigitsForLookup(guestPhoneInput ? guestPhoneInput.value.trim() : '');
+    const idVal = normalizeArabicDigitsForLookup(guestIdNumberInput ? guestIdNumberInput.value.trim() : '');
 
     const activeVal = triggeredBy === 'phone' ? phoneVal : idVal;
 
@@ -929,7 +1117,10 @@
     }
 
     try {
-      const res = await window.api.searchGuest({ phone: phoneVal, id_number: idVal });
+      const queryPayload = triggeredBy === 'id'
+        ? { phone: '', id_number: idVal }
+        : { phone: phoneVal, id_number: '' };
+      const res = await window.api.searchGuest(queryPayload);
       if (res && res.success && res.guest) {
         const guest = res.guest;
 
@@ -1610,6 +1801,8 @@
   }
   clearFieldError(guestPhoneInput, guestPhoneError);
   clearFieldError(guestIdNumberInput, guestIdError);
+  if (resGuestQuickSearch) resGuestQuickSearch.value = '';
+  hideResGuestSuggestions();
   isPaidAmountCustomized = false;
 
   // Reservation defaults follow the persisted open hotel date, which advances only
@@ -1693,6 +1886,8 @@
     newReservationModal.style.display = 'none';
     clearFieldError(guestPhoneInput, guestPhoneError);
     clearFieldError(guestIdNumberInput, guestIdError);
+    if (resGuestQuickSearch) resGuestQuickSearch.value = '';
+    hideResGuestSuggestions();
     isPaidAmountCustomized = false;
     unlockRoomSelect();
     resetNewReservationCompanions();
@@ -1712,6 +1907,46 @@
 
   if (btnCloseNewReservation) {
     btnCloseNewReservation.addEventListener('click', closeNewReservationModal);
+  }
+
+  const btnSwitchToMultiroom = document.getElementById('btn-switch-to-multiroom');
+  if (btnSwitchToMultiroom) {
+    btnSwitchToMultiroom.addEventListener('click', () => {
+      if (!App?.Helpers?.openMultiRoomBookingModal) {
+        showToast('تعذر فتح شاشة الحجز متعدد الغرف حالياً.', 'error');
+        return;
+      }
+      const natSelectVal = guestNationalityInput ? guestNationalityInput.value : 'سعودي';
+      const natCustomEl = document.getElementById('guest-nationality-custom');
+      const resolvedNationality = natSelectVal === 'أخرى'
+        ? (natCustomEl && natCustomEl.value.trim() ? natCustomEl.value.trim() : 'أخرى')
+        : (natSelectVal || 'سعودي');
+      const parsedRoomId = roomSelect && roomSelect.value ? parseInt(roomSelect.value, 10) : null;
+      const parsedRate = nightlyRateInput && nightlyRateInput.value !== ''
+        ? Number(nightlyRateInput.value)
+        : null;
+      const draft = {
+        isDraft: true,
+        guestId: lastAutoFilledGuestId || null,
+        guestName: guestNameInput ? guestNameInput.value.trim() : '',
+        guestPhone: guestPhoneInput ? guestPhoneInput.value.trim() : '',
+        guestIdNumber: guestIdNumberInput ? guestIdNumberInput.value.trim() : '',
+        guestNationality: resolvedNationality,
+        bookingType: bookingTypeSelect ? bookingTypeSelect.value : 'عادي',
+        roomId: Number.isFinite(parsedRoomId) && parsedRoomId > 0 ? parsedRoomId : null,
+        customRate: Number.isFinite(parsedRate) && parsedRate >= 0 ? parsedRate : null,
+        checkInDate: checkInInput ? checkInInput.value : '',
+        checkOutDate: checkOutInput ? checkOutInput.value : '',
+        monthsCount: (monthlyDurationSelect && parseInt(monthlyDurationSelect.value, 10)) || 1,
+        discountAmount: discountAmountInput ? Number(discountAmountInput.value || 0) : 0,
+        discountReason: discountReasonInput ? discountReasonInput.value.trim() : '',
+        paidAmount: paidAmountInput ? Number(paidAmountInput.value || 0) : 0,
+        depositAmount: depositAmountInput ? Number(depositAmountInput.value || 0) : 0,
+        paymentMethod: paymentMethodSelect ? paymentMethodSelect.value : 'نقداً'
+      };
+      closeNewReservationModal();
+      App.Helpers.openMultiRoomBookingModal(draft);
+    });
   }
 
   if (newReservationModal) {
@@ -1835,6 +2070,7 @@
         const pillActive = document.getElementById('tab-pill-active');
         const pillToday = document.getElementById('tab-pill-today');
         const pillLate = document.getElementById('tab-pill-late');
+        const pillGroups = document.getElementById('tab-pill-groups');
         const pillCompleted = document.getElementById('tab-pill-completed');
         const pillCancelled = document.getElementById('tab-pill-cancelled');
 
@@ -1842,6 +2078,7 @@
         if (pillActive) pillActive.textContent = Number(sum.activeCount || 0).toLocaleString('en-US');
         if (pillToday) pillToday.textContent = Number(sum.todayCount || 0).toLocaleString('en-US');
         if (pillLate) pillLate.textContent = effectiveLateCount.toLocaleString('en-US');
+        if (pillGroups) pillGroups.textContent = Number(sum.groupsCount || 0).toLocaleString('en-US');
         if (pillCompleted) pillCompleted.textContent = Number(sum.completedCount || 0).toLocaleString('en-US');
         if (pillCancelled) pillCancelled.textContent = Number(sum.cancelledCount || 0).toLocaleString('en-US');
       } else {
@@ -1963,6 +2200,13 @@
           <td style="font-family: monospace; font-weight: 700; color: var(--primary); white-space: nowrap;">#${r.id}</td>
           <td class="res-cell-guest">
             <div class="res-guest-name">${escapeHtml(r.guest_name)}</div>
+            ${r.group_id ? `
+              <div>
+                <button type="button" class="corp-badge-pill" data-open-group-folio-id="${r.group_id}" title="فتح ملف الحجز متعدد الغرف والفاتورة الموحدة">
+                  🛏️ مجموعة • <bdi dir="ltr">${escapeHtml(r.group_code || ('GRP-' + r.group_id))}</bdi>${Number(r.group_rooms_count) > 1 ? ` (${r.group_rooms_count} غرف)` : ''}
+                </button>
+              </div>
+            ` : ''}
             <div class="res-guest-meta">
               ${r.guest_nationality ? `<span class="res-guest-nat-tag" style="font-size: 0.72rem; font-weight: 600; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 4px; display: inline-block;">${escapeHtml(r.guest_nationality)}</span>` : ''}
               ${r.guest_nationality && (r.guest_id_number || r.guest_phone) ? `<span class="res-meta-dot">•</span>` : ''}
@@ -2089,6 +2333,22 @@
     const canCollectBalance = isConfirmed || r.status === 'ملغي جزئي' || (r.status === 'مكتمل' && remaining > 0.005);
 
     const items = [];
+
+    // Multi-Room Group Consolidated Invoice & Folio shortcuts
+    if (r.group_id) {
+      items.push(`
+        <button type="button" class="res-overflow-item" data-open-group-invoice-id="${r.group_id}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          <span>🧾 الفاتورة الموحدة للمجموعة (${escapeHtml(r.group_code || '')})</span>
+        </button>
+      `);
+      items.push(`
+        <button type="button" class="res-overflow-item" data-open-group-folio-id="${r.group_id}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M9 3v18"></path></svg>
+          <span>🛏️ إدارة الحجز متعدد الغرف (${Number(r.group_rooms_count || 1)} غرف)</span>
+        </button>
+      `);
+    }
 
     // Preview
     items.push(`
@@ -2240,6 +2500,7 @@
         'مؤكد': 'الحالة: نشطة',
         'today': 'الحالة: اليوم',
         'late': 'الحالة: متأخرة',
+        'groups': 'النوع: متعددة الغرف',
         'مكتمل': 'الحالة: مكتملة',
         'ملغي': 'الحالة: ملغاة'
       };

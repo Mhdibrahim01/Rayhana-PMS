@@ -1,6 +1,6 @@
 {
   "name": "rayhana-suites",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "ريحانة للوحدات السكنية - Rayhana Suites ERP",
   "main": "main.js",
   "author": "Rayhana Management",
@@ -96,6 +96,8 @@
       "dashboard-guests.js",
       "dashboard-rooms.js",
       "dashboard-reservations.js",
+      "dashboard-groups.js",
+      "dashboard-statements.js",
       "dashboard.js",
       "command-palette.js",
       "hotkeys.js",

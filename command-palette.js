@@ -429,6 +429,7 @@
     'extend': { icon: '📅', label: 'تمديد إقامة', subtitle: 'تمديد حجز وإقامة نزيل', requiresArg: true, canonical: 'تمديد' },
     'transfer': { icon: '🔄', label: 'نقل الغرفة', subtitle: 'نقل نزيل إلى غرفة بديلة', requiresArg: true, canonical: 'نقل' },
     'whatsapp': { icon: '💬', label: 'واتساب', subtitle: 'إرسال رسالة واتساب للنزيل', requiresArg: true, canonical: 'واتساب' },
+    'multiroom-booking': { icon: '🛏️', label: 'حجز متعدد الغرف', subtitle: 'إنشاء حجز لعدة غرف لأي عميل بفاتورة موحدة', requiresArg: false, canonical: 'حجز متعدد الغرف' },
     'booking': { icon: '➕', label: 'تسكين وحجز', subtitle: 'تسجيل حجز أو تسكين جديد', requiresArg: true, canonical: 'تسكين' },
     'room-inquiry': { icon: '🚪', label: 'استعلام الغرفة', subtitle: 'استعراض بيانات وحالة الغرفة', requiresArg: true, canonical: 'غرفة' },
     'shift': { icon: '💵', label: 'تقرير الوردية', subtitle: 'عرض تقرير إقفال الوردية والخزينة', requiresArg: false },
@@ -923,6 +924,15 @@
             searchInput.value = p.roomNumber;
             searchInput.dispatchEvent(new Event('input', { bubbles: true }));
           }
+        }
+        break;
+      case 'multiroom-booking':
+        if (typeof App?.Helpers?.openMultiRoomBookingModal === 'function') {
+          App.Helpers.openMultiRoomBookingModal();
+        } else {
+          const btn = document.getElementById('btn-res-multiroom-booking');
+          if (btn) btn.click();
+          else switchViewSection('reservations');
         }
         break;
       case 'backup':
@@ -2544,6 +2554,38 @@
       }
     },
     {
+      id: 'multiroom-booking',
+      name: 'حجز متعدد الغرف (مجموعة)',
+      keywords: ['متعدد', 'غرف', 'مجموعه', 'مجموعات', 'عائله', 'قروب', 'multi', 'group'],
+      match: (norm) => {
+        if (/^(?:حجز|تسكين)\s+(?:متعدد|عدة|عده|مجموع[هة]|عائل[هة]|قروب|غرف(?:\s|$))/i.test(norm) ||
+            /^(?:متعدد(?:\s+الغرف)?|مجموع[هة]|المجموعات|قروب|multi(?:-|\s)?room|group)(?:\s|$)/i.test(norm)) {
+          return { matched: true };
+        }
+        return null;
+      },
+      handle: (ctx) => {
+        ctx.results.push({
+          category: '🛏️ الحجوزات متعددة الغرف',
+          icon: '🛏️',
+          title: 'إنشاء حجز متعدد الغرف (فاتورة موحدة)',
+          subtitle: 'حجز عدة غرف لأي عميل أو عائلة أو مجموعة بدفعة موحدة وفاتورة واحدة',
+          badge: 'متعدد الغرف',
+          actionType: 'multiroom-booking',
+          actionPayload: {},
+          actionFn: () => {
+            if (typeof App?.Helpers?.openMultiRoomBookingModal === 'function') {
+              App.Helpers.openMultiRoomBookingModal();
+            } else {
+              const btn = document.getElementById('btn-res-multiroom-booking');
+              if (btn) btn.click();
+              else switchViewSection('reservations');
+            }
+          }
+        });
+      }
+    },
+    {
       id: 'booking',
       name: 'حجز وتسكين',
       keywords: ['تسكين', 'حجز', 'booking', 'checkin'],
@@ -2644,6 +2686,24 @@
             actionFn: () => {
               const btn = document.getElementById('btn-open-new-reservation-modal');
               if (btn) btn.click();
+            }
+          });
+          ctx.results.push({
+            category: '🎯 إجراء تسكين وحجز',
+            icon: '🛏️',
+            title: 'إنشاء حجز متعدد الغرف (فاتورة موحدة)',
+            subtitle: 'حجز عدة غرف لأي عميل بفاتورة موحدة وسند قبض واحد',
+            badge: 'متعدد الغرف',
+            actionType: 'multiroom-booking',
+            actionPayload: {},
+            actionFn: () => {
+              if (typeof App?.Helpers?.openMultiRoomBookingModal === 'function') {
+                App.Helpers.openMultiRoomBookingModal();
+              } else {
+                const btn = document.getElementById('btn-res-multiroom-booking');
+                if (btn) btn.click();
+                else switchViewSection('reservations');
+              }
             }
           });
         }
@@ -3698,6 +3758,25 @@
         actionFn: () => {
           const btn = document.getElementById('btn-open-new-reservation-modal');
           if (btn) btn.click();
+        }
+      });
+
+      context.results.push({
+        category: '🎯 إجراءات فندقية سريعة',
+        icon: '🛏️',
+        title: 'حجز متعدد الغرف (فاتورة موحدة)',
+        subtitle: 'إنشاء حجز لعدة غرف لأي عميل أو عائلة بفاتورة موحدة وسند واحد',
+        badge: 'متعدد الغرف',
+        actionType: 'multiroom-booking',
+        actionPayload: {},
+        actionFn: () => {
+          if (typeof App?.Helpers?.openMultiRoomBookingModal === 'function') {
+            App.Helpers.openMultiRoomBookingModal();
+          } else {
+            const btn = document.getElementById('btn-res-multiroom-booking');
+            if (btn) btn.click();
+            else switchViewSection('reservations');
+          }
         }
       });
 

@@ -18,7 +18,7 @@ function getDepositLedger(reservationId) {
   };
 }
 
-function recordDepositMovement({ reservationId, type, amount, paymentMethod = 'نقداً', userId = null, reason = null }) {
+function recordDepositMovement({ reservationId, type, amount, paymentMethod = 'نقداً', userId = null, reason = null, groupId = null }) {
   const value = roundMoney(amount);
   if (!['collected', 'reconciled', 'refunded', 'applied', 'retained'].includes(type)) throw new Error('نوع حركة التأمين غير صالح.');
   if (!Number.isFinite(value) || value <= 0) throw new Error('مبلغ حركة التأمين يجب أن يكون أكبر من الصفر.');
@@ -29,10 +29,10 @@ function recordDepositMovement({ reservationId, type, amount, paymentMethod = '�
   db.run("SAVEPOINT dep_mv_sp;");
   try {
     const stmt = db.prepare(`
-      INSERT INTO deposit_movements (reservation_id, movement_type, amount, payment_method, movement_date, user_id, reason)
-      VALUES (?, ?, ?, ?, datetime('now', 'localtime'), ?, ?)
+      INSERT INTO deposit_movements (reservation_id, movement_type, amount, payment_method, movement_date, user_id, reason, group_id)
+      VALUES (?, ?, ?, ?, datetime('now', 'localtime'), ?, ?, ?)
     `);
-    stmt.run([reservationId, type, value, paymentMethod || 'نقداً', userId ? parseInt(userId, 10) : null, reason || null]);
+    stmt.run([reservationId, type, value, paymentMethod || 'نقداً', userId ? parseInt(userId, 10) : null, reason || null, groupId ? parseInt(groupId, 10) : null]);
     stmt.free();
     const nextBalance = roundMoney(current + (['collected', 'reconciled'].includes(type) ? value : -value));
     const upd = db.prepare('UPDATE reservations SET deposit_amount = ? WHERE id = ?');
@@ -47,6 +47,25 @@ function recordDepositMovement({ reservationId, type, amount, paymentMethod = '�
     } catch (_) {}
     throw err;
   }
+}
+
+function syncGroupStatus(groupId) {
+  const gid = parseInt(groupId, 10);
+  if (!Number.isInteger(gid) || gid <= 0) return null;
+  const rows = queryAll('SELECT status FROM reservations WHERE group_id = ?', [gid]);
+  if (!rows.length) return null;
+  let nextStatus = 'مكتمل';
+  if (rows.some((row) => row.status === 'مؤكد')) {
+    nextStatus = 'مؤكد';
+  } else if (rows.every((row) => row.status === 'ملغي')) {
+    nextStatus = 'ملغي';
+  } else if (rows.some((row) => row.status === 'ملغي' || row.status === 'ملغي جزئي') && !rows.some((row) => row.status === 'مكتمل')) {
+    nextStatus = 'ملغي جزئي';
+  }
+  const stmt = db.prepare('UPDATE reservation_groups SET status = ? WHERE id = ?');
+  stmt.run([nextStatus, gid]);
+  stmt.free();
+  return nextStatus;
 }
 
 function reconcileLegacyDeposit({ reservationId, amount, paymentMethod = 'نقداً', userId = null }) {
@@ -120,10 +139,19 @@ const RESERVATION_LIST_SQL = `
     rm.room_number,
     rm.type AS room_type,
     rm.price_per_night,
-    rm.monthly_price
+    rm.monthly_price,
+    r.group_id,
+    rg.group_code,
+    rg.status AS group_status,
+    rg.primary_guest_id AS group_primary_guest_id,
+    COALESCE(pg.name, c.name, g.name) AS group_owner_name,
+    CASE WHEN r.group_id IS NOT NULL THEN (SELECT COUNT(*) FROM reservations r2 WHERE r2.group_id = r.group_id) ELSE 0 END AS group_rooms_count
   FROM reservations r
   JOIN guests g ON r.guest_id = g.id
   JOIN rooms rm ON r.room_id = rm.id
+  LEFT JOIN reservation_groups rg ON r.group_id = rg.id
+  LEFT JOIN guests pg ON rg.primary_guest_id = pg.id
+  LEFT JOIN companies c ON COALESCE(r.company_id, rg.company_id) = c.id
 `;
 
 function getLateReservationSqlCondition(todayStr, tableAlias = 'r') {
@@ -184,6 +212,8 @@ function buildReservationListFilter({ search = '', status = 'all', paymentType =
   } else if (status === 'today' || status === 'اليوم') {
     conditions.push("r.status = 'مؤكد' AND (r.check_out_date = ? OR r.check_in_date = ?)");
     params.push(todayStr, todayStr);
+  } else if (status === 'groups' || status === 'متعددة الغرف') {
+    conditions.push('r.group_id IS NOT NULL');
   }
 
   // Payment filtering
@@ -219,9 +249,11 @@ function buildReservationListFilter({ search = '', status = 'all', paymentType =
       OR COALESCE(g.phone, '') LIKE ? ESCAPE '\\'
       OR COALESCE(g.id_number, '') LIKE ? ESCAPE '\\'
       OR COALESCE(g.nationality, '') LIKE ? ESCAPE '\\'
+      OR LOWER(COALESCE(pg.name, '')) LIKE LOWER(?) ESCAPE '\\'
+      OR LOWER(COALESCE(rg.group_code, '')) LIKE LOWER(?) ESCAPE '\\'
       OR EXISTS (SELECT 1 FROM reservation_companions rc WHERE rc.reservation_id = r.id AND (rc.name LIKE ? ESCAPE '\\' OR rc.id_number LIKE ? ESCAPE '\\'))
     )`);
-    params.push(like, like, like, like, like, like, like, like);
+    params.push(like, like, like, like, like, like, like, like, like, like);
   }
 
   return {
@@ -242,9 +274,19 @@ function attachRunningTotal(res, targetDate = null) {
 
   if (isConfirmed && (isOpenContract || isOverdue)) {
     try {
-      const segs = computeStaySegments(res, today);
-      const accrued = Math.max(0, roundMoney(segs.totalBaseCharge - Number(res.discount_amount || 0)));
-      res.running_total = Math.max(roundMoney(res.total_price || 0), accrued);
+      if (isOverdue && res.booking_type === 'حجز شهري') {
+        const overdueNights = Math.max(1, countNights(checkOutDateStr, today));
+        const dailyRate = roundMoney(res.custom_nightly_price || res.price_per_night || ((res.monthly_rate_snapshot || res.monthly_price || 0) / 30));
+        let contractBase = roundMoney(res.total_price || 0);
+        try {
+          contractBase = computeContractValue(res).contractValue;
+        } catch (_) { /* fallback to total_price */ }
+        res.running_total = Math.max(roundMoney(res.total_price || 0), roundMoney(contractBase + overdueNights * dailyRate));
+      } else {
+        const segs = computeStaySegments(res, today);
+        const accrued = Math.max(0, roundMoney(segs.totalBaseCharge - Number(res.discount_amount || 0)));
+        res.running_total = Math.max(roundMoney(res.total_price || 0), accrued);
+      }
     } catch (_) {
       res.running_total = roundMoney(res.total_price || 0);
     }
@@ -267,7 +309,13 @@ function getReservationsPage({ page = 1, pageSize = 50, search = '', status = 'a
   const normalizedPage = Math.max(1, parseInt(page, 10) || 1);
   const filter = buildReservationListFilter({ search, status, paymentType, sortBy });
   const count = queryOne(
-    `SELECT COUNT(*) AS total FROM reservations r JOIN guests g ON r.guest_id = g.id JOIN rooms rm ON r.room_id = rm.id ${filter.sql}`,
+    `SELECT COUNT(*) AS total
+     FROM reservations r
+     JOIN guests g ON r.guest_id = g.id
+     JOIN rooms rm ON r.room_id = rm.id
+     LEFT JOIN reservation_groups rg ON r.group_id = rg.id
+     LEFT JOIN guests pg ON rg.primary_guest_id = pg.id
+     ${filter.sql}`,
     filter.params
   );
   const total = Number(count?.total || 0);
@@ -304,6 +352,7 @@ function getReservationsPage({ page = 1, pageSize = 50, search = '', status = 'a
       SUM(CASE WHEN ${lateCond.condition} THEN 1 ELSE 0 END) AS lateCount,
       SUM(CASE WHEN r.status = 'مكتمل' THEN 1 ELSE 0 END) AS completedCount,
       SUM(CASE WHEN r.status IN ('ملغي', 'ملغي جزئي') THEN 1 ELSE 0 END) AS cancelledCount,
+      SUM(CASE WHEN r.group_id IS NOT NULL THEN 1 ELSE 0 END) AS groupsCount,
       SUM(CASE
         WHEN r.status IN ('مؤكد', 'مكتمل') AND r.status NOT IN ('ملغي', 'ملغي جزئي') AND r.total_price > COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.reservation_id = r.id), r.paid_amount, 0)
         THEN (r.total_price - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.reservation_id = r.id), r.paid_amount, 0))
@@ -335,6 +384,7 @@ function getReservationsPage({ page = 1, pageSize = 50, search = '', status = 'a
       lateCount: Number(summaryRow?.lateCount || 0),
       completedCount: Number(summaryRow?.completedCount || 0),
       cancelledCount: Number(summaryRow?.cancelledCount || 0),
+      groupsCount: Number(summaryRow?.groupsCount || 0),
       dueAmount: connection.roundMoney(Number(summaryRow?.dueAmount || 0)),
       totalRooms,
       occupiedRooms,
@@ -386,10 +436,20 @@ function getReservationById(reservationId) {
       rm.room_number, 
       rm.type AS room_type, 
       rm.price_per_night,
-      rm.monthly_price
+      rm.monthly_price,
+      r.group_id,
+      rg.group_code,
+      rg.status AS group_status,
+      rg.primary_guest_id AS group_primary_guest_id,
+      COALESCE(pg.name, c.name, g.name) AS group_owner_name,
+      COALESCE(pg.phone, c.phone, g.phone) AS group_owner_phone,
+      CASE WHEN r.group_id IS NOT NULL THEN (SELECT COUNT(*) FROM reservations r2 WHERE r2.group_id = r.group_id) ELSE 0 END AS group_rooms_count
     FROM reservations r
     JOIN guests g ON r.guest_id = g.id
     JOIN rooms rm ON r.room_id = rm.id
+    LEFT JOIN reservation_groups rg ON r.group_id = rg.id
+    LEFT JOIN guests pg ON rg.primary_guest_id = pg.id
+    LEFT JOIN companies c ON COALESCE(r.company_id, rg.company_id) = c.id
     WHERE r.id = ?
   `;
   const res = queryOne(sql, [parseInt(reservationId, 10)]);
@@ -1351,14 +1411,16 @@ function getMonthlyBillingPeriods(reservationId, { ignoredPaymentIds = [] } = {}
 
   const names = ['الشهر الأول', 'الشهر الثاني', 'الشهر الثالث', 'الشهر الرابع', 'الشهر الخامس', 'الشهر السادس', 'الشهر السابع', 'الشهر الثامن', 'الشهر التاسع', 'الشهر العاشر', 'الشهر الحادي عشر', 'الشهر الثاني عشر'];
   return Array.from(resultsById.values()).map((period, index) => {
+    const visiblePayments = period.payments.filter(p => p.paymentMethod !== 'تسوية داخلية');
+    const visibleMethods = [...new Set(visiblePayments.map(p => p.paymentMethod).filter(Boolean))];
     period.title = names[index] || `الشهر ${index + 1}`;
     period.durationText = 'شهر';
     period.remaining = Math.max(0, roundMoney(period.totalCharge - period.amount));
-    period.receiptNumber = period.payments.length ? period.payments[period.payments.length - 1].receiptNumber : null;
-    period.paymentDate = period.payments.length ? period.payments[period.payments.length - 1].paymentDate : null;
-    period.paymentMethod = period.payments.length === 1
-      ? period.payments[0].paymentMethod
-      : (period.payments.length > 1 ? 'دفعات متعددة' : '');
+    period.receiptNumber = visiblePayments.length ? visiblePayments[visiblePayments.length - 1].receiptNumber : null;
+    period.paymentDate = visiblePayments.length ? visiblePayments[visiblePayments.length - 1].paymentDate : null;
+    period.paymentMethod = visibleMethods.length === 1
+      ? visibleMethods[0]
+      : (visibleMethods.length > 1 ? 'دفعات متعددة' : '');
     return period;
   });
 }
@@ -1658,7 +1720,7 @@ function computeCheckoutSettlement(reservationId, {
            r.deposit_amount,
             r.custom_nightly_price, r.monthly_rate_snapshot, r.monthly_extension_amount, r.monthly_months_count,
             r.discount_amount, r.discount_reason, r.status,
-            rm.room_number, rm.type AS room_type, rm.price_per_night
+            rm.room_number, rm.type AS room_type, rm.price_per_night, rm.monthly_price
     FROM reservations r
     LEFT JOIN rooms rm ON r.room_id = rm.id
     WHERE r.id = ?
@@ -1736,7 +1798,14 @@ function computeCheckoutSettlement(reservationId, {
     const contract = computeContractValue({ ...res, discount_amount: normDiscount });
     baseCharge = contract.baseCharge;
     appliedDiscount = contract.discountAppliedInFull;
-    netCharge = contract.contractValue;
+    const bookedOut = String(res.check_out_date || '').slice(0, 10);
+    if (bookedOut && /^\d{4}-\d{2}-\d{2}$/.test(bookedOut) && todayStr > bookedOut) {
+      const overdueNights = Math.max(1, countNights(bookedOut, todayStr));
+      const dailyRate = roundMoney(res.custom_nightly_price || res.price_per_night || ((res.monthly_rate_snapshot || res.monthly_price || 0) / 30));
+      baseCharge = roundMoney(baseCharge + overdueNights * dailyRate);
+      actualNights = contract.bookedNights + overdueNights;
+    }
+    netCharge = Math.max(0, roundMoney(baseCharge - appliedDiscount));
   }
 
   const normalizedLateCheckoutFee = roundMoney(lateCheckoutFee);
@@ -1830,7 +1899,7 @@ function checkoutReservation(reservationId, {
             r.custom_nightly_price, r.monthly_rate_snapshot, r.monthly_extension_amount, r.monthly_months_count,
             r.discount_amount, r.discount_reason,
            r.checkout_policy, r.checkout_policy_reason, r.booked_check_out_date,
-           rm.room_number, rm.type AS room_type, rm.price_per_night
+           rm.room_number, rm.type AS room_type, rm.price_per_night, rm.monthly_price
     FROM reservations r
     LEFT JOIN rooms rm ON r.room_id = rm.id
     WHERE r.id = ?
@@ -1969,7 +2038,13 @@ function checkoutReservation(reservationId, {
     const contract = computeContractValue({ ...res, discount_amount: requestedDiscount });
     baseCharge = contract.baseCharge;
     effectiveDiscount = contract.discountAppliedInFull;
-    accommodationNetTotal = contract.contractValue;
+    const bookedOut = String(res.check_out_date || '').slice(0, 10);
+    if (bookedOut && /^\d{4}-\d{2}-\d{2}$/.test(bookedOut) && todayStr > bookedOut) {
+      const overdueNights = Math.max(1, countNights(bookedOut, todayStr));
+      const dailyRate = roundMoney(res.custom_nightly_price || res.price_per_night || ((res.monthly_rate_snapshot || res.monthly_price || 0) / 30));
+      baseCharge = roundMoney(baseCharge + overdueNights * dailyRate);
+    }
+    accommodationNetTotal = Math.max(0, roundMoney(baseCharge - effectiveDiscount));
     bookedCheckOutForWrite = res.check_out_date;
   } else {
     baseCharge = actualBaseCharge;
@@ -2183,7 +2258,9 @@ function checkoutReservation(reservationId, {
     // Store the amount actually applied to this completed stay so the receipt
     // and the checkout settlement use the same figures.
     const effectiveDiscountForWrite = effectiveDiscount;
-    const effectiveReasonForWrite   = normDiscountReason !== null ? normDiscountReason : null;
+    const effectiveReasonForWrite   = normDiscountReason !== null
+      ? normDiscountReason
+      : (effectiveDiscountForWrite <= 0.005 ? '' : null);
 
     const stmt1 = db.prepare(`
       UPDATE reservations
@@ -2213,7 +2290,7 @@ function checkoutReservation(reservationId, {
     stmt1.run([
       todayStr, finalTotal, newPaid, newPaymentStatus,
       updateMethod, updateMethod,
-      normDiscountAmount, normDiscountAmount,
+      effectiveDiscountForWrite, effectiveDiscountForWrite,
       effectiveReasonForWrite, effectiveReasonForWrite,
       normCustomNightlyPrice, normCustomNightlyPrice,
       normalizedLateCheckoutFee,
@@ -2233,6 +2310,11 @@ function checkoutReservation(reservationId, {
     const stmt2 = db.prepare("UPDATE rooms SET status = 'تنظيف' WHERE id = ?");
     stmt2.run([res.room_id]);
     stmt2.free();
+
+    const grpRow = queryOne('SELECT group_id FROM reservations WHERE id = ?', [targetId]);
+    if (grpRow && grpRow.group_id) {
+      syncGroupStatus(grpRow.group_id);
+    }
 
     db.run("COMMIT;");
   } catch (err) {
@@ -2420,6 +2502,10 @@ function extendReservation({
   if (isMonthly && payAmount - calcAdditionalCost > 0.005) {
     throw new Error('مبلغ السداد لا يمكن أن يتجاوز تكلفة التمديد الحالية.');
   }
+  if (!isMonthly && roundMoney((currentPaid + payAmount) - newTotal) > 0.005) {
+    const maxPayable = Math.max(0, roundMoney(newTotal - currentPaid));
+    throw new Error(`مبلغ السداد (${payAmount} ريال) يتجاوز الرصيد المتبقي المستحق بعد التمديد (${maxPayable} ريال).`);
+  }
 
   if (isMonthly) ensureMonthlyStayPeriods(targetId, res);
 
@@ -2569,7 +2655,7 @@ function cancelReservation(reservationId, actualDepartureDate = null, manualOver
   let depositRefunded = 0;
 
   const lastPositivePayment = queryOne(
-    "SELECT payment_method FROM payments WHERE reservation_id = ? AND amount > 0 ORDER BY id DESC LIMIT 1",
+    "SELECT payment_method FROM payments WHERE reservation_id = ? AND amount > 0 AND payment_method NOT IN ('من التأمين', 'تسوية داخلية') ORDER BY id DESC LIMIT 1",
     [targetId]
   );
   const effRefundMethod = (refundPaymentMethod && typeof refundPaymentMethod === 'string' && refundPaymentMethod.trim())
@@ -2748,6 +2834,11 @@ function cancelReservation(reservationId, actualDepartureDate = null, manualOver
       }
     }
 
+    const cancelGrpRow = queryOne('SELECT group_id FROM reservations WHERE id = ?', [targetId]);
+    if (cancelGrpRow && cancelGrpRow.group_id) {
+      syncGroupStatus(cancelGrpRow.group_id);
+    }
+
     db.run("COMMIT;");
   } catch (err) {
     try { db.run("ROLLBACK;"); } catch (rbErr) {}
@@ -2789,8 +2880,9 @@ function addPaymentToReservation({ reservationId, amount, paymentMethod = 'نق�
   }
 
   const res = queryOne(`
-    SELECT r.id, r.total_price, r.paid_amount, r.payment_method, r.status, r.booking_type,
-           r.check_in_date, r.check_out_date, r.custom_nightly_price, rm.price_per_night, r.discount_amount,
+    SELECT r.id, r.room_id, r.total_price, r.paid_amount, r.payment_method, r.status, r.booking_type,
+           r.check_in_date, r.check_out_date, r.custom_nightly_price, r.monthly_rate_snapshot,
+           r.monthly_months_count, r.monthly_extension_amount, rm.price_per_night, rm.monthly_price, r.discount_amount,
            (SELECT SUM(p.amount) FROM payments p WHERE p.reservation_id = r.id) AS ledger_paid_amount
     FROM reservations r
     LEFT JOIN rooms rm ON r.room_id = rm.id
@@ -2823,9 +2915,19 @@ function addPaymentToReservation({ reservationId, amount, paymentMethod = 'نق�
   let effectiveTotalPrice = totalPrice;
   if ((isOverdue || (isContract && res.status === 'مؤكد')) && res.check_in_date) {
     try {
-      const segs = computeStaySegments(res, todayStr);
-      const runningTotal = Math.max(0, roundMoney(segs.totalBaseCharge - (res.discount_amount || 0)));
-      effectiveTotalPrice = Math.max(totalPrice, runningTotal);
+      if (isOverdue && res.booking_type === 'حجز شهري') {
+        const overdueNights = Math.max(1, countNights(res.check_out_date, todayStr));
+        const dailyRate = roundMoney(res.custom_nightly_price || res.price_per_night || ((res.monthly_rate_snapshot || res.monthly_price || 0) / 30));
+        let contractBase = totalPrice;
+        try {
+          contractBase = computeContractValue(res).contractValue;
+        } catch (_) { /* fallback to totalPrice */ }
+        effectiveTotalPrice = Math.max(totalPrice, roundMoney(contractBase + overdueNights * dailyRate));
+      } else {
+        const segs = computeStaySegments(res, todayStr);
+        const runningTotal = Math.max(0, roundMoney(segs.totalBaseCharge - (res.discount_amount || 0)));
+        effectiveTotalPrice = Math.max(totalPrice, runningTotal);
+      }
     } catch (_) {
       const nightlyRate = roundMoney(res.custom_nightly_price || res.price_per_night || 0);
       if (nightlyRate > 0) {
@@ -2910,7 +3012,7 @@ function addPaymentToReservation({ reservationId, amount, paymentMethod = 'نق�
     // Preserve initial reservation payment method if one was already set or paid for
     const prevPaid = currentPaid;
     const updatePayMethod = (prevPaid === 0 || !res.payment_method) ? (paymentMethod || null) : null;
-    const updatedTotalPrice = isOverdue ? Math.max(totalPrice, newPaidAmount) : totalPrice;
+    const updatedTotalPrice = (isOverdue && res.booking_type !== 'حجز شهري') ? Math.max(totalPrice, newPaidAmount) : totalPrice;
     const resStmt = db.prepare(`
       UPDATE reservations 
       SET paid_amount = ?, 
@@ -3137,7 +3239,7 @@ function updateReservationReceipt({
 
   const res = queryOne(`
     SELECT r.id, r.guest_id, r.room_id, r.status, r.booking_type, r.check_in_date, r.check_out_date,
-           r.total_price, r.paid_amount, r.discount_amount, r.monthly_extension_amount,
+           r.total_price, r.paid_amount, r.discount_amount, r.late_checkout_fee, r.monthly_extension_amount,
            (SELECT SUM(p.amount) FROM payments p WHERE p.reservation_id = r.id) AS ledger_paid_amount
     FROM reservations r
     WHERE r.id = ?
@@ -3262,7 +3364,8 @@ function updateReservationReceipt({
     updateResStmt.free();
 
     if (res.booking_type === 'حجز شهري') {
-      syncMonthlyStayPeriodAmounts(targetId, total, normDiscountAmount ?? existingDiscount);
+      const accommodationTotal = Math.max(0, roundMoney(total - Number(res.late_checkout_fee || 0)));
+      syncMonthlyStayPeriodAmounts(targetId, accommodationTotal, normDiscountAmount ?? existingDiscount);
     }
 
     // 2. Insert delta adjustment if the paid amount was manually changed
@@ -4138,5 +4241,14 @@ module.exports = {
   getReservationCompanions,
   addReservationCompanion,
   updateReservationCompanion,
-  deleteReservationCompanion
+  deleteReservationCompanion,
+  syncGroupStatus,
+  getCalendarMonthCheckOut,
+  getFullMonthsAndRemainder,
+  createInitialMonthlyPeriods,
+  insertMonthlyPaymentAllocations,
+  recordDepositMovement,
+  getDepositLedger,
+  syncMonthlyStayPeriodAmounts,
+  createMonthlyExtensionPeriods
 };

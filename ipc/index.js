@@ -12,6 +12,7 @@ const registerReportsIpc = require('./reports');
 const registerSystemIpc = require('./system');
 const registerAppLockIpc = require('./app-lock');
 const registerBrandingIpc = require('./branding');
+const registerReservationGroupsIpc = require('./reservation-groups');
 
 /**
  * Registers all domain IPC handlers on the electron ipcMain instance.
@@ -28,6 +29,7 @@ function registerAllIpcHandlers(ipcMain, deps) {
   registerReportsIpc(ipcMain, deps);
   registerSystemIpc(ipcMain, deps);
   registerBrandingIpc(ipcMain, deps);
+  registerReservationGroupsIpc(ipcMain, deps);
 }
 
 module.exports = {
@@ -40,5 +42,6 @@ module.exports = {
   registerGuestsIpc,
   registerReportsIpc,
   registerSystemIpc,
-  registerBrandingIpc
+  registerBrandingIpc,
+  registerReservationGroupsIpc
 };

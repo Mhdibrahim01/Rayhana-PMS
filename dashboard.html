@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="design-tokens.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="dashboard-tables.css">
+  <link rel="stylesheet" href="css/groups.css">
   <!-- SheetJS & Chart.js Local Bundles (100% Offline Compatible) -->
   <script src="node_modules/xlsx/dist/xlsx.full.min.js"></script>
   <script src="node_modules/chart.js/dist/chart.umd.js"></script>
@@ -540,6 +541,10 @@
                 <span>+ تسجيل حجز جديد</span><kbd class="hotkey-chip hotkey-chip-dark" aria-hidden="true">F2</kbd>
               </button>
 
+              <button id="btn-res-multiroom-booking" class="btn btn-secondary btn-sm btn-res-multiroom" title="حجز عدة غرف لأي عميل بفاتورة موحدة وسند واحد">
+                <span>🛏️ حجز متعدد الغرف</span>
+              </button>
+
               <button id="btn-export-reservations-excel" class="btn-excel-export" title="تصدير جدول الحجوزات إلى ملف Excel (.xlsx)">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -680,6 +685,10 @@
               <button type="button" class="res-tab-item" data-filter="late">
                 <span>متأخرة</span>
                 <span class="res-tab-pill" id="tab-pill-late">0</span>
+              </button>
+              <button type="button" class="res-tab-item" data-filter="groups">
+                <span>متعددة الغرف</span>
+                <span class="res-tab-pill" id="tab-pill-groups">0</span>
               </button>
               <button type="button" class="res-tab-item" data-filter="مكتمل">
                 <span>مكتملة</span>
@@ -1575,8 +1584,12 @@
 
           <!-- Section 1: Guest Information -->
           <section class="modal-section-card guest-info-card">
-          <div class="modal-section-card__header">
+          <div class="modal-section-card__header" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
             <span>👤 بيانات النزيل الشخصية</span>
+            <div class="grp-guest-search-wrap" style="width: 310px; max-width: 100%;">
+              <input type="search" id="res-guest-quick-search" class="corp-inline-input" placeholder="🔍 بحث سريع في النزلاء بالاسم أو الجوال أو الهوية..." autocomplete="off">
+              <div id="res-guest-quick-suggestions" class="grp-guest-suggestions"></div>
+            </div>
           </div>
 
           <div class="form-row">
@@ -1652,8 +1665,11 @@
 
           <!-- Section 2: Room & Stay Details -->
           <section class="modal-section-card stay-details-card">
-          <div class="modal-section-card__header">
+          <div class="modal-section-card__header" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
             <span>🏨 تفاصيل الغرفة والإقامة</span>
+            <button type="button" id="btn-switch-to-multiroom" class="btn btn-sm btn-res-multiroom" style="height: 30px; min-height: 30px; padding: 0 11px !important; font-size: 0.78rem !important; border-radius: 8px !important;" title="نقل بيانات العميل والغرفة الحالية إلى حجز متعدد الغرف بفاتورة موحدة">
+              🛏️ إضافة غرف أخرى (حجز متعدد الغرف)
+            </button>
           </div>
 
           <div class="form-row">
@@ -3918,6 +3934,8 @@
     <script src="dashboard-guests.js"></script>
     <script src="dashboard-rooms.js"></script>
     <script src="dashboard-reservations.js"></script>
+    <script src="dashboard-groups.js"></script>
+    <script src="dashboard-statements.js"></script>
     <script src="dashboard.js"></script>
     <script src="command-palette.js"></script>
     <script src="hotkeys.js"></script>
