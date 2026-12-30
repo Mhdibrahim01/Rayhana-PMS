@@ -159,7 +159,7 @@ async function runManualTest() {
     // =========================================================================
     // Generate Standalone HTML Invoice Preview File
     // =========================================================================
-    const htmlFile = path.join(process.cwd(), 'early-checkin-invoice-preview.html');
+    const htmlFile = path.join(__dirname, 'early-checkin-invoice-preview.html');
     const previewHtml = `<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>

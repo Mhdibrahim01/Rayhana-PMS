@@ -13,8 +13,8 @@ app.commandLine.appendSwitch('enable-features', 'CanvasOopRasterization');
 const path = require('path');
 const fs = require('fs');
 const db = require('./db');
-const backupScheduler = require('./backupScheduler');
-const { createBusinessDayScheduler } = require('./businessDayScheduler');
+const backupScheduler = require('./services/backupScheduler');
+const { createBusinessDayScheduler } = require('./services/businessDayScheduler');
 const { registerAllIpcHandlers } = require('./ipc');
 
 let mainWindow = null;
@@ -56,7 +56,7 @@ function createWindow() {
   mainWindow.setMenuBarVisibility(false);
 
   // Initial screen is the master application lock gate
-  mainWindow.loadFile(path.join(__dirname, 'app-lock.html'));
+  mainWindow.loadFile(path.join(__dirname, 'src', 'pages', 'app-lock.html'));
 
   let isShown = false;
   mainWindow.once('ready-to-show', () => {

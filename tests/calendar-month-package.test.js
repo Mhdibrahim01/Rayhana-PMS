@@ -85,7 +85,7 @@ test('calendar month: the old +30 day rule was wrong at month boundaries', () =>
 
 test('calendar month: the booking form uses the calendar month, not +30 days', () => {
   const src = fs.readFileSync(
-    path.resolve(__dirname, '..', 'dashboard-reservations.js'), 'utf8');
+    path.resolve(__dirname, '..', 'src/renderer/dashboard-reservations.js'), 'utf8');
 
   // The renderer must call the shared helper at every place it derives a monthly
   // departure date. Previously each site re-implemented "+ 30 days" inline, which meant
@@ -111,7 +111,7 @@ test('calendar month: the booking form uses the calendar month, not +30 days', (
 
 test('calendar month: renderer and backend agree on the same month boundary', () => {
   const dash = fs.readFileSync(
-    path.resolve(__dirname, '..', 'dashboard-reservations.js'), 'utf8');
+    path.resolve(__dirname, '..', 'src/renderer/dashboard-reservations.js'), 'utf8');
   const back = fs.readFileSync(
     path.resolve(__dirname, '..', 'db', 'reservations.js'), 'utf8');
 
@@ -140,7 +140,7 @@ test('calendar month: renderer and backend agree on the same month boundary', ()
 
 test('calendar month: the price breakdown must not reference an out-of-scope subtotal', () => {
   const src = fs.readFileSync(
-    path.resolve(__dirname, '..', 'dashboard-reservations.js'), 'utf8');
+    path.resolve(__dirname, '..', 'src/renderer/dashboard-reservations.js'), 'utf8');
 
   // Regression: moving the monthly maths into getMonthlyPackageTotal() deleted the
   // branch-local `subtotal`, but the breakdown line still referenced it. That threw a

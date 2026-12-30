@@ -87,11 +87,11 @@ module.exports = [
   },
   {
     files: ['**/*.js'],
-    ignores: ['dashboard.js', 'dashboard-*.js', 'login.js', 'renderer.js', 'hotkeys.js', 'command-palette.js'],
+    ignores: ['src/renderer/*.js'],
     languageOptions: { globals: nodeGlobals }
   },
   {
-    files: ['dashboard.js', 'dashboard-*.js', 'login.js', 'renderer.js', 'hotkeys.js', 'command-palette.js'],
+    files: ['src/renderer/*.js'],
     languageOptions: { sourceType: 'script', globals: browserGlobals }
   },
   {

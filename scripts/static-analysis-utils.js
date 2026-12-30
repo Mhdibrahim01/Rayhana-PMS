@@ -187,7 +187,7 @@ function appJavaScriptFiles() {
 }
 
 function appHtmlFiles() {
-  return walkFiles(ROOT, '.html').filter(file => ['dashboard.html', 'index.html', 'login.html'].includes(relative(file)));
+  return walkFiles(ROOT, '.html').filter(file => ['src/pages/dashboard.html', 'src/pages/index.html', 'src/pages/login.html'].includes(relative(file)));
 }
 
 module.exports = {

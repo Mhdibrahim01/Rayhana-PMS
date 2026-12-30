@@ -9,7 +9,7 @@ const { assertDatabaseIntegrity, withSafeDatabase } = require('./helpers/safe-te
 
 test('early checkout contract value mismatch: UI guard and DB behavior', async t => {
   await t.test('dashboard-reservations.js contains UI guards to block conflicting checkout confirmation', () => {
-    const filePath = path.join(__dirname, '..', 'dashboard-reservations.js');
+    const filePath = path.join(__dirname, '..', 'src/renderer/dashboard-reservations.js');
     const content = fs.readFileSync(filePath, 'utf8');
 
     // 1. isPolicyMismatchBlocked is declared and calculated

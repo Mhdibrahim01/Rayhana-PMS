@@ -8,13 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="design-tokens.css">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="dashboard-tables.css">
-  <link rel="stylesheet" href="css/groups.css">
+  <link rel="stylesheet" href="../styles/design-tokens.css">
+  <link rel="stylesheet" href="../styles/styles.css">
+  <link rel="stylesheet" href="../styles/dashboard-tables.css">
+  <link rel="stylesheet" href="../styles/css/groups.css">
   <!-- SheetJS & Chart.js Local Bundles (100% Offline Compatible) -->
-  <script src="node_modules/xlsx/dist/xlsx.full.min.js"></script>
-  <script src="node_modules/chart.js/dist/chart.umd.js"></script>
+  <script src="../../node_modules/xlsx/dist/xlsx.full.min.js"></script>
+  <script src="../../node_modules/chart.js/dist/chart.umd.js"></script>
 </head>
 <body>
 
@@ -34,7 +34,7 @@
     <aside class="sidebar">
       <div class="sidebar-brand">
         <div class="sidebar-logo" style="background: transparent; padding: 0; box-shadow: none;">
-          <img id="sidebar-brand-logo" src="assets/rayhana-logo.png" alt="شعار الفندق" style="width: 42px; height: 42px; border-radius: 10px; object-fit: cover; box-shadow: 0 4px 12px rgba(0,0,0,0.2);">
+          <img id="sidebar-brand-logo" src="../../assets/rayhana-logo.png" alt="شعار الفندق" style="width: 42px; height: 42px; border-radius: 10px; object-fit: cover; box-shadow: 0 4px 12px rgba(0,0,0,0.2);">
         </div>
         <div class="sidebar-title">
           <h2 id="sidebar-brand-title">ريحانة للوحدات السكنية</h2>
@@ -1132,7 +1132,7 @@
                 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; text-align: center;">
                   <div style="font-size: 0.8rem; font-weight: 800; color: #1e1b4b; margin-bottom: 12px;">المعاينة والأختام والشعار</div>
                   <div style="margin-bottom: 8px;">
-                    <img id="brand-preview-logo" src="assets/rayhana-logo.png" alt="شعار الفندق" style="width: 80px; height: 80px; border-radius: 14px; object-fit: contain; box-shadow: 0 4px 12px rgba(0,0,0,0.12); border: 2px solid #ffffff; background: #fff;">
+                    <img id="brand-preview-logo" src="../../assets/rayhana-logo.png" alt="شعار الفندق" style="width: 80px; height: 80px; border-radius: 14px; object-fit: contain; box-shadow: 0 4px 12px rgba(0,0,0,0.12); border: 2px solid #ffffff; background: #fff;">
                   </div>
                   <div>
                     <input type="file" id="input-brand-logo" accept="image/png,image/jpeg,image/svg+xml,image/webp" style="display: none;">
@@ -1146,7 +1146,7 @@
                     <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-between;">
                       <div style="font-size: 0.72rem; font-weight: 700; color: #475569; margin-bottom: 4px;">الختم المعتمد</div>
                       <div style="height: 55px; display: flex; align-items: center; justify-content: center;">
-                        <img id="brand-preview-seal" src="assets/seal.svg" alt="ختم الفندق" style="max-height: 52px; max-width: 100px; object-fit: contain;">
+                        <img id="brand-preview-seal" src="../../assets/seal.svg" alt="ختم الفندق" style="max-height: 52px; max-width: 100px; object-fit: contain;">
                       </div>
                       <div style="margin-top: 4px; display: flex; gap: 4px;">
                         <input type="file" id="input-brand-seal" accept="image/png,image/jpeg,image/svg+xml,image/webp" style="display: none;">
@@ -1158,7 +1158,7 @@
                     <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-between;">
                       <div style="font-size: 0.72rem; font-weight: 700; color: #475569; margin-bottom: 4px;">توقيع الاستقبال</div>
                       <div style="height: 55px; display: flex; align-items: center; justify-content: center;">
-                        <img id="brand-preview-signature" src="assets/signature.svg" alt="توقيع الفندق" style="max-height: 40px; max-width: 100px; object-fit: contain;">
+                        <img id="brand-preview-signature" src="../../assets/signature.svg" alt="توقيع الفندق" style="max-height: 40px; max-width: 100px; object-fit: contain;">
                       </div>
                       <div style="margin-top: 4px; display: flex; gap: 4px;">
                         <input type="file" id="input-brand-signature" accept="image/png,image/jpeg,image/svg+xml,image/webp" style="display: none;">
@@ -3927,17 +3927,17 @@
     </div>
   </div>
 
-  <script src="dashboard-app.js"></script>
-    <script src="dashboard-overview.js"></script>
-    <script src="dashboard-logs.js"></script>
-    <script src="dashboard-admin.js"></script>
-    <script src="dashboard-guests.js"></script>
-    <script src="dashboard-rooms.js"></script>
-    <script src="dashboard-reservations.js"></script>
-    <script src="dashboard-groups.js"></script>
-    <script src="dashboard-statements.js"></script>
-    <script src="dashboard.js"></script>
-    <script src="command-palette.js"></script>
-    <script src="hotkeys.js"></script>
+  <script src="../renderer/dashboard-app.js"></script>
+    <script src="../renderer/dashboard-overview.js"></script>
+    <script src="../renderer/dashboard-logs.js"></script>
+    <script src="../renderer/dashboard-admin.js"></script>
+    <script src="../renderer/dashboard-guests.js"></script>
+    <script src="../renderer/dashboard-rooms.js"></script>
+    <script src="../renderer/dashboard-reservations.js"></script>
+    <script src="../renderer/dashboard-groups.js"></script>
+    <script src="../renderer/dashboard-statements.js"></script>
+    <script src="../renderer/dashboard.js"></script>
+    <script src="../renderer/command-palette.js"></script>
+    <script src="../renderer/hotkeys.js"></script>
 </body>
 </html>

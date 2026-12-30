@@ -837,7 +837,7 @@ test('13. Shift Audit Report consolidates a 3-room corporate group into ONE paym
 
     // Verify filterShiftAuditReport matches by company name, employee name, group code, master receipt, and room number
     const windowObj = {};
-    const appCode = fs.readFileSync(path.join(__dirname, '..', 'dashboard-app.js'), 'utf8');
+    const appCode = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/dashboard-app.js'), 'utf8');
     vm.runInNewContext(appCode, { window: windowObj, console, Intl, Date, Math, String, Number, Boolean, Map });
     const { filterShiftAuditReport } = windowObj.DashboardApp.Helpers;
 

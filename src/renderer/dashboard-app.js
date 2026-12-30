@@ -668,6 +668,14 @@ window.DashboardApp = {
     };
   }
 
+  function resolveAssetPath(assetPath) {
+    if (!assetPath) return '';
+    const s = String(assetPath);
+    if (/^(?:data:|https?:|file:|\/|\.\.\/)/i.test(s)) return s;
+    return `../../${s.replace(/^\.?\//, '')}`;
+  }
+  App.Helpers.resolveAssetPath = resolveAssetPath;
+
   function applyBranding(brand) {
     if (!brand) return;
     App.State.branding = brand;
@@ -677,7 +685,7 @@ window.DashboardApp = {
     const topHeadingEl = document.getElementById('topbar-heading');
     const topSubheadingEl = document.getElementById('topbar-subheading');
 
-    if (logoEl && brand.logo) logoEl.src = brand.logo;
+    if (logoEl && brand.logo) logoEl.src = resolveAssetPath(brand.logo);
     if (titleEl && brand.nameAr) titleEl.textContent = brand.nameAr;
     if (subEl && brand.nameEn) subEl.textContent = brand.nameEn;
     if (topHeadingEl && brand.nameAr) topHeadingEl.textContent = brand.nameAr;
