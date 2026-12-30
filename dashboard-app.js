@@ -494,10 +494,23 @@ window.DashboardApp = {
     }
 
     const paymentsByResId = new Map();
+    const paymentsByGroupId = new Map();
     for (const p of allPayments) {
       const rid = Number(p.reservation_id);
       if (!paymentsByResId.has(rid)) paymentsByResId.set(rid, []);
       paymentsByResId.get(rid).push(p);
+      if (Array.isArray(p.reservation_ids)) {
+        for (const childId of p.reservation_ids) {
+          const cid = Number(childId);
+          if (!paymentsByResId.has(cid)) paymentsByResId.set(cid, []);
+          paymentsByResId.get(cid).push(p);
+        }
+      }
+      if (p.group_id) {
+        const gid = Number(p.group_id);
+        if (!paymentsByGroupId.has(gid)) paymentsByGroupId.set(gid, []);
+        paymentsByGroupId.get(gid).push(p);
+      }
     }
 
     function matchName(name) {
@@ -521,17 +534,27 @@ window.DashboardApp = {
       return normRoom.includes(normQuery);
     }
 
-    function matchReceipt(receiptNum, altId, resId) {
+    function matchEntityName(row) {
+      if (!row) return false;
+      if (matchName(row.guest_name)) return true;
+      if (row.group_owner_name && matchName(row.group_owner_name)) return true;
+      if (Array.isArray(row.guest_names) && row.guest_names.some((gn) => matchName(gn))) return true;
+      return false;
+    }
+
+    function matchReceipt(receiptNum, altId, resId, groupCode, groupId) {
       const cleanQ = normQuery.replace(/^(?:سند|رقم|ايصال|إيصال|فاتورة|فاتوره|#)\s*/, '').trim();
       if (!cleanQ) return false;
 
       const normRec = normalizeSearchText(receiptNum);
       const normAltId = normalizeSearchText(altId);
       const normResId = normalizeSearchText(resId);
+      const normGrpCode = normalizeSearchText(groupCode);
 
       if (normRec && (normRec.includes(cleanQ) || cleanQ.includes(normRec))) return true;
       if (normAltId && (normAltId === cleanQ || normAltId.includes(cleanQ))) return true;
       if (normResId && (normResId === cleanQ || normResId.includes(cleanQ))) return true;
+      if (normGrpCode && (normGrpCode.includes(cleanQ) || cleanQ.includes(normGrpCode))) return true;
 
       if (resId && paymentsByResId.has(Number(resId))) {
         for (const p of paymentsByResId.get(Number(resId))) {
@@ -541,13 +564,21 @@ window.DashboardApp = {
           if (pId && (pId === cleanQ || pId.includes(cleanQ))) return true;
         }
       }
+      if (groupId && paymentsByGroupId.has(Number(groupId))) {
+        for (const p of paymentsByGroupId.get(Number(groupId))) {
+          const pRec = normalizeSearchText(p.receipt_number);
+          const pCode = normalizeSearchText(p.group_code);
+          if (pRec && (pRec.includes(cleanQ) || cleanQ.includes(pRec))) return true;
+          if (pCode && (pCode.includes(cleanQ) || cleanQ.includes(pCode))) return true;
+        }
+      }
       return false;
     }
 
     function testPayment(p) {
-      const nMatch = matchName(p.guest_name);
+      const nMatch = matchEntityName(p);
       const rMatch = matchRoom(p.room_number);
-      const recMatch = matchReceipt(p.receipt_number, p.id, p.reservation_id);
+      const recMatch = matchReceipt(p.receipt_number, p.id, p.reservation_id, p.group_code, p.group_id);
 
       if (field === 'name') return nMatch;
       if (field === 'room') return rMatch;
@@ -556,9 +587,9 @@ window.DashboardApp = {
     }
 
     function testReservation(t) {
-      const nMatch = matchName(t.guest_name);
+      const nMatch = matchEntityName(t);
       const rMatch = matchRoom(t.room_number);
-      const recMatch = matchReceipt('', t.id, t.id);
+      const recMatch = matchReceipt('', t.id, t.id, t.group_code, t.group_id);
 
       if (field === 'name') return nMatch;
       if (field === 'room') return rMatch;
@@ -567,9 +598,9 @@ window.DashboardApp = {
     }
 
     function testTransfer(t) {
-      const nMatch = matchName(t.guest_name);
+      const nMatch = matchEntityName(t);
       const rMatch = matchRoom(t.from_room_number) || matchRoom(t.to_room_number);
-      const recMatch = matchReceipt('', t.reservation_id, t.reservation_id);
+      const recMatch = matchReceipt('', t.reservation_id, t.reservation_id, t.group_code, t.group_id);
 
       if (field === 'name') return nMatch;
       if (field === 'room') return rMatch;
@@ -578,9 +609,9 @@ window.DashboardApp = {
     }
 
     function testDeposit(d) {
-      const nMatch = matchName(d.guest_name);
+      const nMatch = matchEntityName(d);
       const rMatch = matchRoom(d.room_number);
-      const recMatch = matchReceipt('', d.id, d.reservation_id);
+      const recMatch = matchReceipt('', d.id, d.reservation_id, d.group_code, d.group_id);
 
       if (field === 'name') return nMatch;
       if (field === 'room') return rMatch;

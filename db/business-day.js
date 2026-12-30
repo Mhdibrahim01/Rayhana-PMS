@@ -58,11 +58,11 @@ function runNightAudit(userId, expectedBusinessDate, options = {}) {
       SELECT COUNT(*) AS count, COALESCE(SUM(amount), 0) AS net,
         COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) AS collected,
         COALESCE(SUM(CASE WHEN amount < 0 THEN ABS(amount) ELSE 0 END), 0) AS refunded
-      FROM payments WHERE business_date = ? AND payment_method != 'من التأمين'
+      FROM payments WHERE business_date = ? AND payment_method NOT IN ('من التأمين', 'تسوية داخلية')
     `, [closedDate]);
     const paymentsByMethod = connection.queryAll(`
       SELECT payment_method, COUNT(*) AS count, COALESCE(SUM(amount), 0) AS net
-      FROM payments WHERE business_date = ? AND payment_method != 'من التأمين'
+      FROM payments WHERE business_date = ? AND payment_method NOT IN ('من التأمين', 'تسوية داخلية')
       GROUP BY payment_method
     `, [closedDate]);
     const deposits = connection.queryOne(`

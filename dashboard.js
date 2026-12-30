@@ -440,6 +440,7 @@
       modal.addEventListener('click', onBackdrop);
       document.addEventListener('keydown', onKeyDown);
 
+      modal.style.zIndex = '1000500';
       modal.style.display = 'flex';
       setTimeout(() => {
         btnConfirm.focus();
@@ -690,15 +691,20 @@
       }
 
       // Compute total collected and total refunded from the payments ledger.
+      // Exclude internal cross-room corporate rebalancing ('تسوية داخلية'), which is
+      // a zero-net group allocation shift rather than a customer collection or refund.
       let originalCollected = 0;
       let refundedTotal = 0;
-      let reservationPaymentsList = [];
+      let internalRebalanceNet = 0;
       try {
         const paymentsRes = await window.api.getReservationPayments(targetId);
         if (paymentsRes && paymentsRes.success && Array.isArray(paymentsRes.data)) {
-          reservationPaymentsList = paymentsRes.data;
           for (const p of paymentsRes.data) {
             const amt = parseFloat(p.amount) || 0;
+            if (p.payment_method === 'تسوية داخلية') {
+              internalRebalanceNet += amt;
+              continue;
+            }
             if (amt > 0) {
               originalCollected += amt;
             } else if (amt < 0) {
@@ -709,6 +715,10 @@
       } catch (_) { /* non-critical — invoice still renders without it */ }
       originalCollected = roundMoney(originalCollected);
       refundedTotal = roundMoney(refundedTotal);
+      internalRebalanceNet = roundMoney(internalRebalanceNet);
+      const displayedCollectedBeforeRefund = refundedTotal > 0
+        ? roundMoney(Math.max(0, originalCollected + internalRebalanceNet))
+        : originalCollected;
 
       const d1 = inv.check_in_date ? new Date(inv.check_in_date) : null;
       const d2 = inv.check_out_date ? new Date(inv.check_out_date) : null;
@@ -779,11 +789,16 @@
       const discount = (isMonthly && !isActualPolicy && monthlyBillingPeriods.length)
         ? roundMoney(monthlyBillingPeriods.reduce((sum, period) => sum + Number(period.discount || 0), 0))
         : rawDiscount;
-      const baseSubtotal = (typeof invoiceNights === 'number' && invoiceNights > 0)
-        ? (invoiceNights * effectiveNightlyRate)
-        : (total + discount);
+      const hasCalculatedRateFallback = Boolean(isCancelled || hasCancellationAdjustment || isContract);
+      const baseSubtotal = !hasCalculatedRateFallback
+        ? Math.max(0, roundMoney(storedTotal + rawDiscount - lateFee))
+        : ((typeof invoiceNights === 'number' && invoiceNights > 0)
+          ? roundMoney(invoiceNights * effectiveNightlyRate)
+          : roundMoney(total + discount));
       const shownSubtotal = isMonthly ? (isActualPolicy ? baseSubtotal : monthlyPackageSubtotal) : baseSubtotal;
-      const shownRate = isMonthly && !isActualPolicy ? monthlyRate : effectiveNightlyRate;
+      const shownRate = inv.booking_type === 'استخدام يومي'
+        ? baseSubtotal
+        : (isMonthly && !isActualPolicy ? monthlyRate : effectiveNightlyRate);
 
       const reservationCreatedAt = window.DashboardApp.Helpers.parseStoredTimestamp(inv.created_at);
       const invoiceYear = (reservationCreatedAt || new Date()).getFullYear() || new Date().getFullYear();
@@ -1063,16 +1078,24 @@
       if (isMonthly && !isActualPolicy && !isCancelled) {
         monthlyBillingPeriods.forEach((period, idx) => {
           const periodPayments = Array.isArray(period.payments) ? period.payments : [];
+          const visiblePeriodPayments = periodPayments.filter(p => p.paymentMethod !== 'تسوية داخلية');
+          const visibleMethods = [...new Set(visiblePeriodPayments.map(p => p.paymentMethod).filter(Boolean))];
+          const resolvedCycleMethod = visibleMethods.length === 1
+            ? visibleMethods[0]
+            : (visibleMethods.length > 1
+              ? 'دفعات متعددة'
+              : (period.paymentMethod && period.paymentMethod !== 'تسوية داخلية' ? period.paymentMethod : (inv.payment_method || '')));
           monthlyCycles.push({
             index: idx,
             periodId: period.id,
             title: period.title || `الشهر ${idx + 1}`,
-            receiptNumber: periodPayments.length ? periodPayments[periodPayments.length - 1].receiptNumber : null,
-            paymentDate: period.paymentDate || inv.created_at,
+            receiptNumber: visiblePeriodPayments.length ? visiblePeriodPayments[visiblePeriodPayments.length - 1].receiptNumber : null,
+            paymentDate: (visiblePeriodPayments.length ? visiblePeriodPayments[visiblePeriodPayments.length - 1].paymentDate : null) || period.paymentDate || inv.created_at,
             startDate: period.startDate,
             endDate: period.endDate,
             amount: Number(period.amount || 0),
             payments: periodPayments,
+            visiblePayments: visiblePeriodPayments,
             partialItems: Array.isArray(period.partialItems) ? period.partialItems : [],
             rate: monthlyRate,
             monthsCount: 1,
@@ -1081,7 +1104,7 @@
             grossCharge: Number(period.grossCharge || 0),
             discount: Number(period.discount || 0),
             totalCharge: Number(period.totalCharge || 0),
-            paymentMethod: period.paymentMethod || inv.payment_method || '',
+            paymentMethod: resolvedCycleMethod,
             isLegacy: Boolean(period.isLegacy)
           });
         });
@@ -1091,7 +1114,10 @@
       monthlyCycles.forEach((cycle, cycleIdx) => {
         const cycleKey = String(cycle.periodId ?? cycleIdx);
         const cyclePayments = Array.isArray(cycle.payments) ? cycle.payments : [];
-        const primaryReceipt = cyclePayments.length ? cyclePayments[0].receiptNumber : (cycle.receiptNumber || inv.receipt_number || invoiceNum);
+        const visibleCyclePayments = Array.isArray(cycle.visiblePayments)
+          ? cycle.visiblePayments
+          : cyclePayments.filter(p => p.paymentMethod !== 'تسوية داخلية');
+        const primaryReceipt = visibleCyclePayments.length ? visibleCyclePayments[0].receiptNumber : (cycle.receiptNumber || inv.receipt_number || invoiceNum);
         const totalPaidInCycle = roundMoney(cyclePayments.reduce((sum, p) => sum + Number(p.amount || 0), 0));
         const effectiveAmount = totalPaidInCycle > 0 ? totalPaidInCycle : Number(cycle.amount || 0);
 
@@ -1108,11 +1134,11 @@
       if (options && options.receiptNumber) {
         const targetNum = String(options.receiptNumber).trim();
         const foundIdx = monthlyReceiptCycles.findIndex(c => (
-          String(c.receiptNumber).trim() === targetNum || (Array.isArray(c.payments) && c.payments.some(p => String(p.receiptNumber).trim() === targetNum))
+          String(c.receiptNumber).trim() === targetNum || (Array.isArray(c.visiblePayments) && c.visiblePayments.some(p => String(p.receiptNumber).trim() === targetNum))
         ));
         if (foundIdx !== -1) {
           selectedCycleIndex = foundIdx;
-          if (monthlyReceiptCycles[foundIdx].payments.some(p => String(p.receiptNumber).trim() === targetNum)) {
+          if (Array.isArray(monthlyReceiptCycles[foundIdx].visiblePayments) && monthlyReceiptCycles[foundIdx].visiblePayments.some(p => String(p.receiptNumber).trim() === targetNum)) {
             monthlyReceiptCycles[foundIdx].receiptNumber = targetNum;
           }
         }
@@ -1324,7 +1350,7 @@
                   <td style="padding: 14px; text-align: center; font-weight: 700; color: #475569;">${isMonthly && !isActualPolicy ? monthlyStandardDurationText : (isContract && isConfirmed ? `${elapsedContractNights} ليالٍ` : (isEarlyMorningCheckin ? `${invoiceNights} ${invoiceNights === 1 ? 'ليلة' : 'ليالٍ'}` : invoiceDurationText))}</td>
                   <td style="padding: 14px; text-align: left; font-weight: 800; color: #1e1b4b;">${formatReceiptMoney(isCancelled ? 0 : (isContract && isConfirmed ? ((inv.running_total !== undefined && inv.running_total !== null) ? Number(inv.running_total) : (elapsedContractNights * effectiveNightlyRate)) : shownSubtotal))} ر.س</td>
                 </tr>
-                ${isMonthly && monthlyExtensionAmount > 0 && monthlyCycles.length <= 1 && !isCancelled ? `
+                ${isMonthly && !isActualPolicy && monthlyExtensionAmount > 0 && monthlyCycles.length <= 1 && !isCancelled ? `
                   <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
                     <td style="padding: 12px 14px;"><div style="font-weight: 700; color: #334155;">رسوم ليالٍ إضافية</div></td>
                     <td style="padding: 12px 14px; text-align: center; color: #475569;">${formatReceiptMoney(effectiveNightlyRate)} ر.س/يوم</td>
@@ -1410,7 +1436,7 @@
                 ${(discount > 0 || (isMonthly && !isCancelled)) && !isCancelled ? `
                   <div class="receipt-total-line">
                     <span>المجموع قبل الخصم:</span>
-                    <span dir="ltr">${formatReceiptMoney(isMonthly ? shownSubtotal : roundMoney(total + discount))} ر.س</span>
+                    <span dir="ltr">${formatReceiptMoney(roundMoney(total + discount))} ر.س</span>
                   </div>
                   <div class="receipt-total-line receipt-total-discount">
                     <span>الخصم المعتمد:</span>
@@ -1421,10 +1447,10 @@
                   <span>الإجمالي الصافي:</span>
                   <span dir="ltr">${formatReceiptMoney(total)} ر.س ${(isOverdue || (isContract && isConfirmed)) ? '<small style="color: #b91c1c; font-size: 0.72rem; font-weight: 700;">(المستحق حتى اليوم)</small>' : ''}</span>
                 </div>
-                ${(originalCollected > paid && refundedTotal > 0) ? `
+                ${(displayedCollectedBeforeRefund > paid && refundedTotal > 0) ? `
                   <div class="receipt-total-line">
                     <span>المبلغ المسدد مسبقا:</span>
-                    <span dir="ltr">${formatReceiptMoney(originalCollected)} ر.س</span>
+                    <span dir="ltr">${formatReceiptMoney(displayedCollectedBeforeRefund)} ر.س</span>
                   </div>
                   <div class="receipt-total-line">
                     <span>المبلغ المسترد:</span>
@@ -2188,9 +2214,15 @@
                       return `
                         <tr style="${isRefund ? 'background: #fffafa;' : ''}">
                           <td style="padding: 8px 10px; color: #64748b; white-space: nowrap;"><div class="ltr-num" dir="ltr" style="unicode-bidi: isolate; font-family: monospace;">${escapeHtml(String(p.payment_date || p.created_at || '').slice(0, 16))}</div><small style="display:block; margin-top:2px; color:#1a432a;">تاريخ العمل: <span class="ltr-num" dir="ltr" style="unicode-bidi: isolate;">${escapeHtml(p.business_date || '-')}</span></small></td>
-                          <td style="padding: 8px 10px; font-weight: 700; color: #4338ca; white-space: nowrap;"><span class="ltr-num" dir="ltr" style="unicode-bidi: isolate; font-family: monospace;">${highlightAuditText(p.receipt_number || ('#' + p.id), filterResult.isSearchActive && matchers.matchReceipt(p.receipt_number, p.id, p.reservation_id))}</span></td>
-                          <td style="padding: 8px 10px;"><span class="booking-tag" dir="ltr" style="unicode-bidi: isolate;">#${highlightAuditText(p.reservation_id, filterResult.isSearchActive && matchers.matchReceipt(p.receipt_number, p.id, p.reservation_id))}</span> <strong style="margin-right: 4px;">${highlightAuditText(p.guest_name || 'نزيل', filterResult.isSearchActive && matchers.matchName(p.guest_name))}</strong></td>
-                          <td style="padding: 8px 10px; white-space: nowrap;">غرفة ${highlightAuditText(p.room_number || '-', filterResult.isSearchActive && matchers.matchRoom(p.room_number))}</td>
+                          <td style="padding: 8px 10px; font-weight: 700; color: #4338ca; white-space: nowrap;"><span class="ltr-num" dir="ltr" style="unicode-bidi: isolate; font-family: monospace;">${highlightAuditText(p.receipt_number || ('#' + p.id), filterResult.isSearchActive && matchers.matchReceipt(p.receipt_number, p.id, p.reservation_id, p.group_code, p.group_id))}</span></td>
+                          <td style="padding: 8px 10px;">${(p.is_multi_room_group || p.is_corporate_group)
+                            ? `<span class="booking-tag" dir="ltr" style="unicode-bidi: isolate; background:#e0e7ff; color:#3730a3; border:1px solid #c7d2fe;">${highlightAuditText(p.group_code || ('GRP-' + p.group_id), filterResult.isSearchActive && matchers.matchReceipt(p.receipt_number, p.id, p.reservation_id, p.group_code, p.group_id))}</span> <strong style="margin-right: 4px; color:#1e1b4b;">🛏️ ${highlightAuditText(p.group_owner_name || p.guest_name || 'عميل', filterResult.isSearchActive && matchers.matchName(p.group_owner_name || p.guest_name))}</strong>`
+                            : `<span class="booking-tag" dir="ltr" style="unicode-bidi: isolate;">#${highlightAuditText(p.reservation_id, filterResult.isSearchActive && matchers.matchReceipt(p.receipt_number, p.id, p.reservation_id))}</span> <strong style="margin-right: 4px;">${highlightAuditText(p.guest_name || 'نزيل', filterResult.isSearchActive && matchers.matchName(p.guest_name))}</strong>`
+                          }</td>
+                          <td style="padding: 8px 10px; white-space: nowrap;">${(p.is_multi_room_group || p.is_corporate_group)
+                            ? `غرف: ${highlightAuditText(p.room_number || '-', filterResult.isSearchActive && matchers.matchRoom(p.room_number))}${p.rooms_count > 1 ? ` <small style="color:#64748b;">(${p.rooms_count})</small>` : ''}`
+                            : `غرفة ${highlightAuditText(p.room_number || '-', filterResult.isSearchActive && matchers.matchRoom(p.room_number))}`
+                          }</td>
                           <td style="padding: 8px 10px; text-align: center; white-space: nowrap;">${typeBadge}</td>
                           <td style="padding: 8px 10px; text-align: center; white-space: nowrap;">${escapeHtml(paymentPurpose)}</td>
                           <td style="padding: 8px 10px; text-align: center; white-space: nowrap;">${escapeHtml(p.payment_method || 'نقداً')}</td>
@@ -2249,9 +2281,18 @@
                       const isCancelledRow = t.status === 'ملغي';
                       return `
                       <tr style="${isCancelledRow ? 'background: #fff5f5; opacity: 0.88;' : ''}">
-                        <td style="padding: 8px 10px; white-space: nowrap;"><span class="booking-tag" dir="ltr" style="unicode-bidi: isolate;">#${highlightAuditText(t.id, filterResult.isSearchActive && matchers.matchReceipt('', t.id, t.id))}</span></td>
-                        <td style="padding: 8px 10px;"><strong>${highlightAuditText(t.guest_name, filterResult.isSearchActive && matchers.matchName(t.guest_name))}</strong></td>
-                        <td style="padding: 8px 10px; white-space: nowrap;">غرفة ${highlightAuditText(t.room_number, filterResult.isSearchActive && matchers.matchRoom(t.room_number))}</td>
+                        <td style="padding: 8px 10px; white-space: nowrap;">${(t.is_multi_room_group || t.is_corporate_group)
+                          ? `<span class="booking-tag" dir="ltr" style="unicode-bidi: isolate; background:#e0e7ff; color:#3730a3; border:1px solid #c7d2fe;">${highlightAuditText(t.group_code || ('GRP-' + t.group_id), filterResult.isSearchActive && matchers.matchReceipt('', t.id, t.id, t.group_code, t.group_id))}</span>`
+                          : `<span class="booking-tag" dir="ltr" style="unicode-bidi: isolate;">#${highlightAuditText(t.id, filterResult.isSearchActive && matchers.matchReceipt('', t.id, t.id))}</span>`
+                        }</td>
+                        <td style="padding: 8px 10px;">${(t.is_multi_room_group || t.is_corporate_group)
+                          ? `<strong style="color:#1e1b4b;">🛏️ ${highlightAuditText(t.group_owner_name || t.guest_name, filterResult.isSearchActive && matchers.matchName(t.group_owner_name || t.guest_name))}</strong><small style="display:block; color:#64748b;">حجز متعدد الغرف (${t.rooms_count || 1} غرف)</small>`
+                          : `<strong>${highlightAuditText(t.guest_name, filterResult.isSearchActive && matchers.matchName(t.guest_name))}</strong>`
+                        }</td>
+                        <td style="padding: 8px 10px; white-space: nowrap;">${(t.is_multi_room_group || t.is_corporate_group)
+                          ? `غرف: ${highlightAuditText(t.room_number, filterResult.isSearchActive && matchers.matchRoom(t.room_number))}`
+                          : `غرفة ${highlightAuditText(t.room_number, filterResult.isSearchActive && matchers.matchRoom(t.room_number))}`
+                        }</td>
                         <td style="padding: 8px 10px; text-align: center; white-space: nowrap;"><span class="ltr-num" dir="ltr" style="unicode-bidi: isolate; font-size: 0.78rem;">${stayText}</span>${actualCheckinDateTime ? `<small style="display:block; margin-top:2px; color:#047831; direction:rtl;">الوصول: <span class="ltr-num" dir="ltr" style="unicode-bidi: isolate;">${escapeHtml(actualCheckinDateTime)}</span></small>` : ''}</td>
                         <td style="padding: 8px 10px; text-align: center; white-space: nowrap;">${escapeHtml(t.payment_method || 'نقداً')}</td>
                         <td style="padding: 8px 10px; text-align: center; font-weight: 700; color: #05963d; white-space: nowrap;"><span class="ltr-num" dir="ltr" style="unicode-bidi: isolate;">${parseFloat(t.paid_amount || 0).toLocaleString()}</span> ر.س</td>
@@ -2453,7 +2494,10 @@
                   </tr></thead><tbody>
                     ${depositTxs.map(d => {
                       const labels = { collected: 'استلام', reconciled: 'مطابقة رصيد قديم', refunded: 'رد', applied: 'تسوية على الإقامة', retained: 'احتفاظ' };
-                      return `<tr><td style="padding:8px 10px; color:#64748b; white-space: nowrap;"><div class="ltr-num" dir="ltr" style="unicode-bidi: isolate; font-family:monospace;">${escapeHtml(String(d.movement_date || d.created_at || '').slice(0, 16))}</div><small style="display:block; margin-top:2px; color:#1a432a;">تاريخ العمل: <span class="ltr-num" dir="ltr" style="unicode-bidi: isolate;">${escapeHtml(d.business_date || '-')}</span></small></td><td style="padding:8px 10px;"><span class="booking-tag" dir="ltr" style="unicode-bidi: isolate;">#${highlightAuditText(d.reservation_id, filterResult.isSearchActive && matchers.matchReceipt('', d.id, d.reservation_id))}</span> <strong style="margin-right: 4px;">${highlightAuditText(d.guest_name, filterResult.isSearchActive && matchers.matchName(d.guest_name))}</strong> / غرفة ${highlightAuditText(d.room_number, filterResult.isSearchActive && matchers.matchRoom(d.room_number))}</td><td style="padding:8px 10px; text-align:center; white-space: nowrap;">${labels[d.movement_type] || escapeHtml(d.movement_type)}</td><td style="padding:8px 10px; text-align:center; font-weight:800; white-space: nowrap;"><span class="ltr-num" dir="ltr" style="unicode-bidi: isolate;">${Number(d.amount || 0).toLocaleString()}</span> ر.س</td><td style="padding:8px 10px; text-align:center; white-space: nowrap;">${escapeHtml(d.payment_method || 'نقداً')}</td><td style="padding:8px 10px;">${escapeHtml(d.reason || '')}${d.staff_username ? ` - ${escapeHtml(d.staff_username)}` : ''}</td></tr>`;
+                      return `<tr><td style="padding:8px 10px; color:#64748b; white-space: nowrap;"><div class="ltr-num" dir="ltr" style="unicode-bidi: isolate; font-family:monospace;">${escapeHtml(String(d.movement_date || d.created_at || '').slice(0, 16))}</div><small style="display:block; margin-top:2px; color:#1a432a;">تاريخ العمل: <span class="ltr-num" dir="ltr" style="unicode-bidi: isolate;">${escapeHtml(d.business_date || '-')}</span></small></td><td style="padding:8px 10px;">${(d.is_multi_room_group || d.is_corporate_group)
+      ? `<span class="booking-tag" dir="ltr" style="unicode-bidi: isolate; background:#e0e7ff; color:#3730a3; border:1px solid #c7d2fe;">${highlightAuditText(d.group_code || ('GRP-' + d.group_id), filterResult.isSearchActive && matchers.matchReceipt('', d.id, d.reservation_id, d.group_code, d.group_id))}</span> <strong style="margin-right: 4px; color:#1e1b4b;">🛏️ ${highlightAuditText(d.group_owner_name || d.guest_name, filterResult.isSearchActive && matchers.matchName(d.group_owner_name || d.guest_name))}</strong> / غرف: ${highlightAuditText(d.room_number, filterResult.isSearchActive && matchers.matchRoom(d.room_number))}`
+      : `<span class="booking-tag" dir="ltr" style="unicode-bidi: isolate;">#${highlightAuditText(d.reservation_id, filterResult.isSearchActive && matchers.matchReceipt('', d.id, d.reservation_id))}</span> <strong style="margin-right: 4px;">${highlightAuditText(d.guest_name, filterResult.isSearchActive && matchers.matchName(d.guest_name))}</strong> / غرفة ${highlightAuditText(d.room_number, filterResult.isSearchActive && matchers.matchRoom(d.room_number))}`
+    }</td><td style="padding:8px 10px; text-align:center; white-space: nowrap;">${labels[d.movement_type] || escapeHtml(d.movement_type)}</td><td style="padding:8px 10px; text-align:center; font-weight:800; white-space: nowrap;"><span class="ltr-num" dir="ltr" style="unicode-bidi: isolate;">${Number(d.amount || 0).toLocaleString()}</span> ر.س</td><td style="padding:8px 10px; text-align:center; white-space: nowrap;">${escapeHtml(d.payment_method || 'نقداً')}</td><td style="padding:8px 10px;">${escapeHtml(d.reason || '')}${d.staff_username ? ` - ${escapeHtml(d.staff_username)}` : ''}</td></tr>`;
                     }).join('')}
                   </tbody>
                 </table>
@@ -3744,6 +3788,8 @@
     window.DashboardApp.Helpers.showPromptDialog = showPromptDialog;
     window.DashboardApp.Helpers.sendReservationWhatsApp = sendReservationWhatsApp;
     window.DashboardApp.Helpers.openInvoiceModal = openInvoiceModal;
+  window.DashboardApp.Helpers.printIsolatedElement = printIsolatedElement;
+  window.DashboardApp.Helpers.fitReceiptToA4Page = fitReceiptToA4Page;
     window.DashboardApp.State.currentUser = currentUser;
     // 1. Immediate UI state from localStorage cache
     const cachedRole = localStorage.getItem('currentUserRole');

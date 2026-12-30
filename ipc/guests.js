@@ -94,6 +94,25 @@ module.exports = function registerGuestsIpc(ipcMain, { db, session }) {
     }
   });
 
+  ipcMain.handle('guests:get-statement', async (event, payload = {}) => {
+    const authError = requireSession();
+    if (authError) return authError;
+
+    try {
+      const opts = (payload && typeof payload === 'object') ? payload : { guestId: payload };
+      const guestId = opts.guestId ?? opts.id;
+      const data = db.getGuestAccountStatement(guestId, {
+        startDate: opts.startDate || null,
+        endDate: opts.endDate || null,
+        includeCancelled: Boolean(opts.includeCancelled),
+        includeOtherGroupStays: Boolean(opts.includeOtherGroupStays || opts.includeCorporateStays)
+      });
+      return { success: true, data };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+
   const handleAddCustomer = async (event, arg1, arg2) => {
     let customerData = arg1;
     let requesterRole = arg2;

@@ -226,6 +226,13 @@
               <span class="room-card-guest-booking">#${String(reservation.id).replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))}</span>
               ${App.Helpers.getPaymentStatusBadge(paymentStatus)}
             </div>
+            ${reservation.group_id ? `
+              <div style="margin-bottom:4px;">
+                <button type="button" class="corp-badge-pill" data-open-group-folio-id="${reservation.group_id}" data-no-card-click title="فتح ملف الحجز متعدد الغرف والفاتورة الموحدة">
+                  🛏️ مجموعة • ${App.Helpers.escapeHtml(reservation.group_code || '')}
+                </button>
+              </div>
+            ` : ''}
             <div class="room-card-guest-date">${App.Helpers.escapeHtml(label)}: <strong>${dateValue ? formatRoomCardDate(dateValue) : (isOpenContract ? 'عقد مفتوح' : 'غير محدد')}</strong></div>
             <div class="room-card-guest-financials">${financialLine}</div>
             <button type="button" class="room-card-guest-details" data-action="preview-reservation" data-id="${reservation.id}" data-no-card-click>التفاصيل ←</button>
