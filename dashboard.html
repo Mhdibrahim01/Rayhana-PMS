@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="design-tokens.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="dashboard-tables.css">
+  <link rel="stylesheet" href="css/groups.css">
   <!-- SheetJS & Chart.js Local Bundles (100% Offline Compatible) -->
   <script src="node_modules/xlsx/dist/xlsx.full.min.js"></script>
   <script src="node_modules/chart.js/dist/chart.umd.js"></script>
@@ -540,6 +541,10 @@
                 <span>+ تسجيل حجز جديد</span><kbd class="hotkey-chip hotkey-chip-dark" aria-hidden="true">F2</kbd>
               </button>
 
+              <button id="btn-res-multiroom-booking" class="btn btn-secondary btn-sm btn-res-multiroom" title="حجز عدة غرف لأي عميل بفاتورة موحدة وسند واحد">
+                <span>🛏️ حجز متعدد الغرف</span>
+              </button>
+
               <button id="btn-export-reservations-excel" class="btn-excel-export" title="تصدير جدول الحجوزات إلى ملف Excel (.xlsx)">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -680,6 +685,10 @@
               <button type="button" class="res-tab-item" data-filter="late">
                 <span>متأخرة</span>
                 <span class="res-tab-pill" id="tab-pill-late">0</span>
+              </button>
+              <button type="button" class="res-tab-item" data-filter="groups">
+                <span>متعددة الغرف</span>
+                <span class="res-tab-pill" id="tab-pill-groups">0</span>
               </button>
               <button type="button" class="res-tab-item" data-filter="مكتمل">
                 <span>مكتملة</span>
@@ -973,7 +982,7 @@
                   </div>
                   <div class="form-group">
                     <label for="new-customer-phone">رقم الجوال</label>
-                    <input type="tel" id="new-customer-phone" class="form-control" placeholder="مثال: 0551234567">
+                    <input type="tel" id="new-customer-phone" class="form-control" placeholder="05xxxxxxxx أو +968...">
                   </div>
                   <div class="form-group">
                     <label for="new-customer-id">رقم الهوية الوطنية / الإقامة / جواز السفر</label>
@@ -1220,11 +1229,35 @@
                     <div style="font-size: 0.88rem; font-weight: 800; color: #7c2d12; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
                       <span>📜</span> بيانات السند الشهري وعقد الإيجار (Monthly Contract & Company Profile)
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                       <div class="form-group">
-                        <label for="brand-edit-company-ar" style="font-size: 0.8rem; font-weight: 700;">الاسم التجاري للمؤسسة المشغلة في العقد الشهري</label>
+                        <label for="brand-edit-company-ar" style="font-size: 0.8rem; font-weight: 700;">الاسم التجاري للمؤسسة المشغلة (بالعربي)</label>
                         <input type="text" id="brand-edit-company-ar" class="form-control" placeholder="مثال: مؤسسة مكتب شمس المنازل للخدمات العقارية" required>
-                        <small style="color: #64748b; font-size: 0.72rem; margin-top: 2px;">هذا الاسم هو الذي يظهر في ترويسة سندات الإقامة وعقود الإيجار الشهرية.</small>
+                        <small style="color: #64748b; font-size: 0.72rem; margin-top: 2px;">يظهر في ترويسة سندات الإقامة وعقود الإيجار الشهرية.</small>
+                      </div>
+                      <div class="form-group">
+                        <label for="brand-edit-monthly-name-en" style="font-size: 0.8rem; font-weight: 700;">اسم المؤسسة / المنشأة بالإنجليزي</label>
+                        <input type="text" id="brand-edit-monthly-name-en" class="form-control" placeholder="مثال: Shams Al-Manazil Real Estate" dir="ltr">
+                      </div>
+                      <div class="form-group">
+                        <label for="brand-edit-monthly-cr" style="font-size: 0.8rem; font-weight: 700;">الرقم الموحد / السجل التجاري للعقد الشهري</label>
+                        <input type="text" id="brand-edit-monthly-cr" class="form-control" placeholder="مثال: 7038955915" dir="ltr">
+                      </div>
+                      <div class="form-group">
+                        <label for="brand-edit-monthly-vat" style="font-size: 0.8rem; font-weight: 700;">الرقم الضريبي للعقد الشهري (اختياري)</label>
+                        <input type="text" id="brand-edit-monthly-vat" class="form-control" placeholder="310XXXXXXXXXXXX" dir="ltr">
+                      </div>
+                      <div class="form-group">
+                        <label for="brand-edit-monthly-phone" style="font-size: 0.8rem; font-weight: 700;">هاتف التواصل / الاستقبال</label>
+                        <input type="text" id="brand-edit-monthly-phone" class="form-control" placeholder="05XXXXXXXX أو +968..." dir="ltr">
+                      </div>
+                      <div class="form-group">
+                        <label for="brand-edit-monthly-address" style="font-size: 0.8rem; font-weight: 700;">العنوان والمدينة</label>
+                        <input type="text" id="brand-edit-monthly-address" class="form-control" placeholder="المدينة - الحي">
+                      </div>
+                      <div class="form-group">
+                        <label for="brand-edit-monthly-postal" style="font-size: 0.8rem; font-weight: 700;">الرمز البريدي</label>
+                        <input type="text" id="brand-edit-monthly-postal" class="form-control" placeholder="34625" dir="ltr">
                       </div>
                     </div>
                   </div>
@@ -1551,14 +1584,18 @@
 
           <!-- Section 1: Guest Information -->
           <section class="modal-section-card guest-info-card">
-          <div class="modal-section-card__header">
+          <div class="modal-section-card__header" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
             <span>👤 بيانات النزيل الشخصية</span>
+            <div class="grp-guest-search-wrap" style="width: 310px; max-width: 100%;">
+              <input type="search" id="res-guest-quick-search" class="corp-inline-input" placeholder="🔍 بحث سريع في النزلاء بالاسم أو الجوال أو الهوية..." autocomplete="off">
+              <div id="res-guest-quick-suggestions" class="grp-guest-suggestions"></div>
+            </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
               <label for="guest-phone">رقم الجوال <span class="field-required" aria-hidden="true">*</span></label>
-              <input type="tel" id="guest-phone" required placeholder="05xxxxxxxx" class="form-control form-input">
+              <input type="tel" id="guest-phone" required placeholder="05xxxxxxxx أو +968..." class="form-control form-input">
               <p id="guest-phone-error" class="hidden text-rose-500 text-xs font-bold mt-1.5" style="display:none; color:#f43f5e; font-size:0.76rem; font-weight:700; margin-top:4px;"></p>
             </div>
             <div class="form-group">
@@ -1628,8 +1665,11 @@
 
           <!-- Section 2: Room & Stay Details -->
           <section class="modal-section-card stay-details-card">
-          <div class="modal-section-card__header">
+          <div class="modal-section-card__header" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
             <span>🏨 تفاصيل الغرفة والإقامة</span>
+            <button type="button" id="btn-switch-to-multiroom" class="btn btn-sm btn-res-multiroom" style="height: 30px; min-height: 30px; padding: 0 11px !important; font-size: 0.78rem !important; border-radius: 8px !important;" title="نقل بيانات العميل والغرفة الحالية إلى حجز متعدد الغرف بفاتورة موحدة">
+              🛏️ إضافة غرف أخرى (حجز متعدد الغرف)
+            </button>
           </div>
 
           <div class="form-row">
@@ -1976,7 +2016,7 @@
         <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
           <div class="form-group" style="margin-bottom: 0;">
             <label for="edit-inv-guest-phone" style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px; color: #334155;">رقم الجوال <span class="field-required" aria-hidden="true">*</span></label>
-            <input type="tel" id="edit-inv-guest-phone" required class="form-control" placeholder="05xxxxxxxx">
+            <input type="tel" id="edit-inv-guest-phone" required class="form-control" placeholder="05xxxxxxxx أو +968...">
           </div>
           <div class="form-group" style="margin-bottom: 0;">
             <label for="edit-inv-guest-id" style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px; color: #334155;">الهوية / الجواز</label>
@@ -2079,7 +2119,7 @@
 
         <div class="form-group" style="margin-bottom: 14px;">
           <label for="edit-guest-phone" style="display: block; font-size: 0.85rem; font-weight: 700; margin-bottom: 6px; color: #334155;">رقم الجوال (05xxxxxxxx)</label>
-          <input type="tel" id="edit-guest-phone" class="form-control" placeholder="0501234567" style="font-family: monospace; font-size: 0.9rem;">
+          <input type="tel" id="edit-guest-phone" class="form-control" placeholder="0501234567 أو +968..." style="font-family: monospace; font-size: 0.9rem;">
         </div>
 
         <div class="form-group" style="margin-bottom: 14px;">
@@ -2232,7 +2272,7 @@
               </div>
               <div class="form-group" style="margin-bottom: 0;">
                 <label for="comp-form-phone" style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px; color: #334155;">رقم الجوال</label>
-                <input type="tel" id="comp-form-phone" class="form-control" placeholder="05xxxxxxxx">
+                <input type="tel" id="comp-form-phone" class="form-control" placeholder="05xxxxxxxx أو +968...">
               </div>
             </div>
 
@@ -2528,24 +2568,24 @@
   </div>
 
   <!-- Shift Audit & Night Closing Modal (Feature 5) -->
-  <div id="shift-audit-modal" class="modal-backdrop modal-layout-backdrop" dir="rtl" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 100000; align-items: center; justify-content: center; overflow: hidden; padding: 20px;">
-    <div class="modal-layout" style="background: white; border-radius: 16px; max-width: 1120px; width: 100%; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.35); overflow: hidden; margin: auto;">
+  <div id="shift-audit-modal" class="modal-backdrop modal-layout-backdrop" dir="rtl" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 100000; align-items: center; justify-content: center; overflow: hidden; padding: 16px;">
+    <div class="modal-layout audit-modal" style="background: #f1f5f9; border-radius: 16px; max-width: 1240px; width: 96vw; height: 94vh; max-height: 94vh; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.45); overflow: hidden; margin: auto; display: flex; flex-direction: column;">
       <!-- Action Toolbar (No-Print) -->
-      <div class="no-print modal-layout__header" style="background: #0f172a; color: white; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between;">
+      <div class="modal-top-bar no-print" style="background: #ffffff; color: #0f172a; padding: 12px 22px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e2e8f0; flex-shrink: 0;">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2">
             <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
             <line x1="16" y1="2" x2="16" y2="6"></line>
             <line x1="8" y1="2" x2="8" y2="6"></line>
             <line x1="3" y1="10" x2="21" y2="10"></line>
           </svg>
-          <span style="font-weight: 800; font-size: 1.05rem;">تقرير إقفال الوردية والموازنة المالية (Night Audit)</span>
+          <span style="font-weight: 800; font-size: 1.05rem; color: #0f172a;">تقرير إقفال الوردية والموازنة المالية (Night Audit)</span>
         </div>
-        <div class="shift-audit-actions" style="display: flex; gap: 8px;">
-          <button id="btn-run-night-audit" data-role-required="Admin" type="button" class="btn btn-sm" style="background: #b45309; color: white; font-weight: 800; padding: 6px 11px; border: 1px solid #f59e0b;" title="إقفال تاريخ العمل الحالي والانتقال إلى اليوم التالي">
+        <div class="shift-audit-actions" style="display: flex; gap: 8px; align-items: center;">
+          <button id="btn-run-night-audit" data-role-required="Admin" type="button" class="btn btn-sm btn-action" style="background: #b45309; color: white; font-weight: 800; padding: 7px 14px; border: none; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" title="إقفال تاريخ العمل الحالي والانتقال إلى اليوم التالي">
             <span>إقفال اليوم الفندقي</span>
           </button>
-          <button id="btn-print-shift-audit" type="button" class="btn btn-sm" style="background: #05963d; color: white; font-weight: 700; padding: 6px 11px;">
+          <button id="btn-print-shift-audit" type="button" class="btn btn-sm btn-action" style="background: #16a34a; color: white; font-weight: 700; padding: 7px 14px; border: none; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="6 9 6 2 18 2 18 9"></polyline>
               <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
@@ -2553,28 +2593,28 @@
             </svg>
             <span>طباعة فورية</span>
           </button>
-          <button id="btn-export-pdf-shift-audit" type="button" class="btn btn-sm" style="background: #143d24; color: white; font-weight: 700; padding: 6px 11px;">
+          <button id="btn-export-pdf-shift-audit" type="button" class="btn btn-sm btn-action" style="background: #14532d; color: white; font-weight: 700; padding: 7px 14px; border: none; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
               <polyline points="14 2 14 8 20 8"></polyline>
             </svg>
             <span>حفظ PDF</span>
           </button>
-          <button id="btn-preview-window-shift-audit" type="button" class="btn btn-sm" style="background: #334155; color: white; font-weight: 700; padding: 6px 11px; border: 1px solid #475569;">
+          <button id="btn-preview-window-shift-audit" type="button" class="btn btn-sm btn-action" style="background: #334155; color: white; font-weight: 700; padding: 7px 14px; border: 1px solid #475569; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
             <span>معاينة مستقلة</span>
           </button>
-          <button id="btn-close-shift-audit" type="button" class="btn btn-sm" style="background: rgba(255,255,255,0.15); color: white; border: none; font-size: 0.95rem; padding: 6px 11px;">
+          <button id="btn-close-shift-audit" type="button" class="btn btn-sm" style="background: #e2e8f0; color: #334155; border: none; font-size: 0.95rem; font-weight: 700; padding: 7px 14px; border-radius: 9px; cursor: pointer;">
             إغلاق &times;
           </button>
         </div>
       </div>
 
-      <!-- Printable Audit Sheet -->
-      <div id="shift-audit-content" style="padding: 32px 36px; background: white; color: #0f172a; direction: rtl; text-align: right;">
+      <!-- Scrollable Printable Audit Sheet Container (flex: 1) -->
+      <div id="shift-audit-content" class="modal-body-scroll" style="flex: 1; overflow-y: auto; padding: 18px 22px; background: #f1f5f9; color: #0f172a; direction: rtl; text-align: right;">
         <!-- Filled dynamically by JavaScript -->
       </div>
     </div>
@@ -2819,6 +2859,7 @@
             </li>
             <li><strong>مبيعات الشبكة (مدى / بطاقات ائتمانية):</strong> تُطابق مع شريط جهاز نقاط البيع البنكي (POS Terminal).</li>
             <li><strong>جدول حركة الحجوزات الفعلية:</strong> يقتصر فقط على من دخل اليوم، من غادر اليوم، ومن سدد دفعات اليوم، مع استبعاد النزلاء المقيمين من أيام سابقة الذين لم تطرأ عليهم أي حركة مالية لضمان وضوح التقرير.</li>
+            <li><strong>البحث والتصفية الفورية بالتقرير:</strong> يتيح شريط البحث تصفية الجداول المالية وحركة الحجوزات ونقل الغرف والتأمينات فورياً حسب <strong>اسم النزيل</strong>، <strong>رقم الغرفة</strong>، أو <strong>رقم السند/الحجز</strong> (أو بالكل معاً)، مع تمييز النتائج المطابقة بلون مميز وعرض ملخص مالي للمقبوضات المفلترة، كما تنعكس التصفية تلقائياً على الطباعة وملفات PDF المصدرة.</li>
           </ul>
         </section>
 
@@ -3474,14 +3515,14 @@
         <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 22px;">
           <!-- Metric 1: Total Price -->
           <div class="card" style="padding: 10px; text-align: center;">
-            <div style="font-size: 0.72rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px;">إجمالي الحجز</div>
+            <div id="payment-modal-total-label" style="font-size: 0.72rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px;">إجمالي الحجز</div>
             <div id="payment-modal-total-price" style="font-size: 1.05rem; font-weight: 800; color: #1e293b;">0 ريال</div>
             <div style="font-size: 0.68rem; color: var(--text-muted);">(Total Price)</div>
           </div>
 
           <!-- Metric 2: Already Paid -->
           <div class="card" style="border: 1px solid rgba(16, 185, 81, 0.4); padding: 10px; text-align: center;">
-            <div style="font-size: 0.72rem; font-weight: 700; color: #05963d; margin-bottom: 4px;">المسدد مسبقاً</div>
+            <div id="payment-modal-paid-label" style="font-size: 0.72rem; font-weight: 700; color: #05963d; margin-bottom: 4px;">المسدد مسبقاً</div>
             <div id="payment-modal-paid-amount" style="font-size: 1.05rem; font-weight: 800; color: #05963d;">0 ريال</div>
             <div style="font-size: 0.68rem; color: #05963d;">(Already Paid)</div>
           </div>
@@ -3492,6 +3533,14 @@
             <div id="payment-modal-remaining-balance" style="font-size: 1.15rem; font-weight: 900; color: #dc2626;">0 ريال</div>
             <div style="font-size: 0.68rem; color: #dc2626;">(Remaining Balance)</div>
           </div>
+        </div>
+
+        <div id="payment-monthly-period-group" class="form-group" style="display: none; margin-bottom: 16px;">
+          <label for="payment-monthly-period-select" style="font-weight: 700; font-size: 0.88rem; color: #1e293b; margin-bottom: 6px; display: block;">
+            شهر الإقامة الذي تخصه الدفعة <span class="field-required" aria-hidden="true">*</span>
+          </label>
+          <select id="payment-monthly-period-select" class="form-control" style="font-size: 0.95rem; font-weight: 600;"></select>
+          <small id="payment-monthly-period-balance" class="form-hint" style="display: block; margin-top: 5px;"></small>
         </div>
 
         <!-- Input Field: New Payment Amount (المبلغ المدفوع الآن) -->
@@ -3885,6 +3934,8 @@
     <script src="dashboard-guests.js"></script>
     <script src="dashboard-rooms.js"></script>
     <script src="dashboard-reservations.js"></script>
+    <script src="dashboard-groups.js"></script>
+    <script src="dashboard-statements.js"></script>
     <script src="dashboard.js"></script>
     <script src="command-palette.js"></script>
     <script src="hotkeys.js"></script>

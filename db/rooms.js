@@ -158,9 +158,14 @@ function getActiveReservations(roomId = null, currentDate) {
            CASE WHEN NOT EXISTS (SELECT 1 FROM deposit_movements dm WHERE dm.reservation_id = r.id) AND r.deposit_amount > 0 THEN 1 ELSE 0 END AS deposit_legacy_unreconciled,
            r.payment_status, r.status, r.booking_type,
            r.custom_nightly_price, r.discount_amount, r.created_at,
+           r.group_id, rg.group_code, rg.primary_guest_id AS group_primary_guest_id,
+           COALESCE(pg.name, c.name, g.name) AS group_owner_name,
            g.name AS guest_name, g.phone AS guest_phone, g.id_number AS guest_id_number
     FROM reservations r
     JOIN guests g ON g.id = r.guest_id
+    LEFT JOIN reservation_groups rg ON r.group_id = rg.id
+    LEFT JOIN guests pg ON rg.primary_guest_id = pg.id
+    LEFT JOIN companies c ON COALESCE(r.company_id, rg.company_id) = c.id
     WHERE r.status = 'مؤكد'
       AND r.check_in_date <= ?
       ${roomCondition}

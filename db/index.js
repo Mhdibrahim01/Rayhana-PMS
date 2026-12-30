@@ -11,6 +11,8 @@ const rooms = require('./rooms');
 const reservations = require('./reservations');
 const reports = require('./reports');
 const businessDay = require('./business-day');
+const reservationGroups = require('./reservation-groups');
+const statements = require('./statements');
 
 module.exports = {
   // connection & lifecycle
@@ -82,6 +84,7 @@ module.exports = {
   cancelReservation: reservations.cancelReservation,
   addPaymentToReservation: reservations.addPaymentToReservation,
   getReservationPayments: reservations.getReservationPayments,
+  getMonthlyBillingPeriods: reservations.getMonthlyBillingPeriods,
   getReservationDepositMovements: reservations.getReservationDepositMovements,
   reconcileLegacyDeposit: reservations.reconcileLegacyDeposit,
   getPaymentReceipt: reservations.getPaymentReceipt,
@@ -102,5 +105,22 @@ module.exports = {
   getMonthlyRevenue: reports.getMonthlyRevenue,
   getDashboardStats: reports.getDashboardStats,
   getCurrentShiftRevenueSummary: reports.getCurrentShiftRevenueSummary,
-  getShiftAuditReport: reports.getShiftAuditReport
+  getShiftAuditReport: reports.getShiftAuditReport,
+
+  // multi-room group reservations (master folio)
+  distributeAmountAcrossItems: reservationGroups.distributeAmountAcrossItems,
+  createGroupReservation: reservationGroups.createGroupReservation,
+  addRoomsToGroup: reservationGroups.addRoomsToGroup,
+  getAllReservationGroups: reservationGroups.getAllReservationGroups,
+  getReservationGroupById: reservationGroups.getReservationGroupById,
+  getGroupInvoiceData: reservationGroups.getGroupInvoiceData,
+  addGroupPayment: reservationGroups.addGroupPayment,
+  previewGroupCheckout: reservationGroups.previewGroupCheckout,
+  checkoutGroupReservation: reservationGroups.checkoutGroupReservation,
+  previewGroupExtend: reservationGroups.previewGroupExtend,
+  extendGroupReservation: reservationGroups.extendGroupReservation,
+  cancelGroupReservation: reservationGroups.cancelGroupReservation,
+
+  // unified customer account statements (single-room & multi-room)
+  getGuestAccountStatement: statements.getGuestAccountStatement
 };

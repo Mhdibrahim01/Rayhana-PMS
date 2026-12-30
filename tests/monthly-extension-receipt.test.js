@@ -122,6 +122,13 @@ test('monthly extension receipts: independent receipt cycle & clean accounting',
       assert.ok(dashboardHtml.includes('id="invoice-receipt-tabs-bar"'), 'HTML must have invoice-receipt-tabs-bar');
       assert.ok(dashboardHtml.includes('id="invoice-receipt-tabs-container"'), 'HTML must have invoice-receipt-tabs-container');
       assert.ok(dashboardHtml.includes('id="invoice-active-tab-indicator"'), 'HTML must have invoice-active-tab-indicator');
+      assert.ok(dashboardSrc.includes("label: 'كشف الحساب الشامل'"), 'monthly receipt tabs must include a cumulative view');
+      assert.ok(dashboardSrc.includes('monthlyReceiptCyclesByNumber'), 'monthly receipts must be grouped into separate receipt cycles');
+      assert.ok(dashboardSrc.includes('data-cycle-index="${tab.index}"'), 'each receipt cycle must have a selectable tab');
+      assert.ok(dashboardSrc.includes('إقامة سكنية - وحدة ${escapeHtml(receiptDigits(inv.room_number))} (${escapeHtml(cycle.tabLabel)})'), 'the cumulative view must show one row per receipt cycle');
+      assert.ok(dashboardSrc.includes('معاينة: ${currentCycle.tabLabel}'), 'the selected tab preview must show its label and receipt number');
+      assert.ok(dashboardSrc.includes('سند القبض: <span style="font-family: monospace; font-weight: 700;">${escapeHtml(receiptDigits(currentCycle.receiptNumber))}</span> — ${formatReceiptMoney(cyclePaid)} ر.س'), 'a multi-month receipt must be shown once with its total amount');
+      assert.ok(!dashboardSrc.includes('الدفعات المرتبطة:'), 'single receipt preview must not show duplicated monthly allocations as separate payments');
 
       // Multi-month duration options in HTML
       assert.ok(dashboardHtml.includes('id="monthly-duration-container"'), 'HTML must have monthly-duration-container');
@@ -273,6 +280,122 @@ test('monthly extension receipts: independent receipt cycle & clean accounting',
       assert.equal(cycleRemaining, 0, 'Remaining must be 0 for paid in full 6-month extension');
 
       assertDatabaseIntegrity(connection, 'multi-month 6-month extension integrity');
+    });
+
+    await t.test('single-month booking with multiple partial payments (installments) keeps unified month receipt tab and clean cumulative view', () => {
+      const room = addRoom('MREC-106', 150);
+      const start1 = today;
+      const monthlyPrice = 2400;
+
+      // 1. Initial booking with 1st payment: 1200 SAR
+      const resResult = appDb.createReservation({
+        guestName: 'نزيل دفعات جزئية',
+        guestPhone: '0555555555',
+        roomId: room.id,
+        checkInDate: start1,
+        totalPrice: monthlyPrice,
+        paidAmount: 1200,
+        bookingType: 'حجز شهري',
+        monthlyPrice: monthlyPrice,
+        monthsCount: 1
+      });
+      assert.ok(resResult && resResult.success);
+      const resId = resResult.reservationId;
+
+      let periods = appDb.getMonthlyBillingPeriods(resId);
+      assert.equal(periods.length, 1, 'Only 1 month period booked');
+      assert.equal(periods[0].remaining, 1200);
+
+      // 2. 2nd payment: 100 SAR
+      const pay2 = appDb.addPaymentToReservation({
+        reservationId: resId,
+        amount: 100,
+        paymentMethod: 'نقداً',
+        monthlyPeriodId: periods[0].id
+      });
+      assert.ok(pay2.success);
+
+      // 3. 3rd payment: 1100 SAR
+      const pay3 = appDb.addPaymentToReservation({
+        reservationId: resId,
+        amount: 1100,
+        paymentMethod: 'نقداً',
+        monthlyPeriodId: periods[0].id
+      });
+      assert.ok(pay3.success);
+
+      periods = appDb.getMonthlyBillingPeriods(resId);
+      assert.equal(periods.length, 1, 'Still exactly 1 month period despite 3 payments');
+      assert.equal(periods[0].amount, 2400);
+      assert.equal(periods[0].remaining, 0);
+      assert.equal(periods[0].payments.length, 3);
+
+      const payments = appDb.getReservationPayments(resId);
+      assert.equal(payments.length, 3);
+
+      // Simulate the exact dashboard.js cycle calculation
+      const monthlyCycles = [];
+      periods.forEach((period, idx) => {
+        const periodPayments = Array.isArray(period.payments) ? period.payments : [];
+        monthlyCycles.push({
+          index: idx,
+          periodId: period.id,
+          title: period.title || `الشهر ${idx + 1}`,
+          startDate: period.startDate,
+          endDate: period.endDate,
+          amount: Number(period.amount || 0),
+          payments: periodPayments,
+          partialItems: Array.isArray(period.partialItems) ? period.partialItems : [],
+          rate: monthlyPrice,
+          monthsCount: 1,
+          durationText: 'شهر',
+          monthGrossCharge: Number(period.monthGrossCharge ?? period.grossCharge ?? 0),
+          grossCharge: Number(period.grossCharge || 0),
+          discount: Number(period.discount || 0),
+          totalCharge: Number(period.totalCharge || 0),
+          paymentMethod: period.paymentMethod || ''
+        });
+      });
+
+      const roundMoney = appDb.roundMoney;
+      const monthlyReceiptCyclesByNumber = new Map();
+      monthlyCycles.forEach((cycle, cycleIdx) => {
+        const cycleKey = String(cycle.periodId ?? cycleIdx);
+        const cyclePayments = Array.isArray(cycle.payments) ? cycle.payments : [];
+        const primaryReceipt = cyclePayments.length ? cyclePayments[0].receiptNumber : (cycle.receiptNumber || 'REC-DEFAULT');
+        const totalPaidInCycle = roundMoney(cyclePayments.reduce((sum, p) => sum + Number(p.amount || 0), 0));
+        const effectiveAmount = totalPaidInCycle > 0 ? totalPaidInCycle : Number(cycle.amount || 0);
+
+        monthlyReceiptCyclesByNumber.set(cycleKey, {
+          ...cycle,
+          receiptNumber: primaryReceipt,
+          amount: effectiveAmount,
+          tabLabel: `سند ${cycle.title}`,
+          installmentText: ''
+        });
+      });
+
+      const monthlyReceiptCycles = Array.from(monthlyReceiptCyclesByNumber.values());
+
+      assert.equal(monthlyReceiptCycles.length, 1, 'Should have exactly 1 month receipt tab, NOT 3 installment tabs');
+      assert.equal(monthlyReceiptCycles[0].tabLabel, 'سند الشهر الأول');
+      assert.equal(monthlyReceiptCycles[0].amount, 2400, 'Month 1 total paid must be 2400 SAR');
+      assert.equal(monthlyReceiptCycles[0].totalCharge, 2400);
+
+      const r1 = monthlyReceiptCycles[0];
+      const r1Remaining = Math.max(0, roundMoney(r1.totalCharge - r1.amount));
+      assert.equal(r1Remaining, 0, 'Remaining after full payment must be 0');
+
+      // Cumulative view rows verification
+      const displayedCycles = monthlyCycles.map(cycle => ({
+        ...cycle,
+        tabLabel: cycle.title,
+        monthGrossCharge: Number(cycle.monthGrossCharge ?? cycle.grossCharge ?? 0)
+      }));
+      assert.equal(displayedCycles.length, 1, 'Cumulative statement must show exactly 1 row for Month 1, NOT 3 rows!');
+      assert.equal(displayedCycles[0].monthGrossCharge, 2400);
+
+      assertDatabaseIntegrity(connection, 'monthly partial payment installments integrity');
     });
   });
 });

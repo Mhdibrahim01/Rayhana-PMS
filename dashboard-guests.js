@@ -91,6 +91,9 @@
           </td>
           <td style="text-align: center; white-space: nowrap; min-width: 90px;">
             <div class="btn-row-group overview-row-actions guest-actions-list" role="group" aria-label="إجراءات النزيل" style="justify-content: center; display: inline-flex; gap: 6px; flex-wrap: nowrap;">
+              <button type="button" class="btn-row icon-ghost guest-row-action" data-action="guest-statement" data-id="${g.id}" title="كشف حساب النزيل (فلترة الفترة + PDF / Excel)" aria-label="كشف حساب النزيل" style="color:#1e3a8a; border-color:#bfdbfe; background:#eff6ff;">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+              </button>
               <button type="button" class="btn-row icon-ghost guest-row-action" data-action="edit-guest" data-id="${g.id}" title="تعديل بيانات النزيل" aria-label="تعديل بيانات النزيل">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
               </button>
@@ -178,6 +181,13 @@
     const close = () => { modal.style.display = 'none'; };
     modal.addEventListener('click', event => {
       if (event.target === modal || event.target.closest('[data-guest-history-close]')) close();
+      const stmtBtn = event.target.closest('[data-action="guest-history-statement"]');
+      if (stmtBtn) {
+        const gId = Number(stmtBtn.dataset.guestId);
+        close();
+        if (gId && App?.Helpers?.openGuestStatementModal) App.Helpers.openGuestStatementModal(gId);
+        return;
+      }
       const invoiceButton = event.target.closest('[data-action="guest-history-invoice"]');
       if (!invoiceButton) return;
       const reservationId = Number(invoiceButton.dataset.id);
@@ -234,7 +244,7 @@
           <td><button type="button" class="btn btn-secondary guest-history-invoice" data-action="guest-history-invoice" data-id="${escape(reservation.id)}" title="معاينة سند الاستلام والإقامة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6M8 13h8M8 17h8"></path></svg><span>معاينة السند</span></button></td>
         </tr>`;
       }).join('');
-      modal.content.innerHTML = `<div class="guest-history-table-wrap"><table class="guest-history-table"><thead><tr><th>الحجز</th><th>الغرفة</th><th>فترة الإقامة</th><th>نوع الحجز</th><th>الإجمالي والسداد</th><th>الحالة</th><th>السند</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      modal.content.innerHTML = `<div style="display:flex; justify-content:flex-end; margin-bottom:10px;"><button type="button" class="btn btn-sm btn-secondary" data-action="guest-history-statement" data-guest-id="${Number(guestId)}" style="color:#1e3a8a; border-color:#bfdbfe; background:#eff6ff; font-weight:700;">📄 فتح كشف الحساب التفصيلي (PDF / Excel)</button></div><div class="guest-history-table-wrap"><table class="guest-history-table"><thead><tr><th>الحجز</th><th>الغرفة</th><th>فترة الإقامة</th><th>نوع الحجز</th><th>الإجمالي والسداد</th><th>الحالة</th><th>السند</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     } catch (error) {
       modal.content.innerHTML = `<div class="guest-history-state is-error">${App.Helpers.escapeHtml(error.message || 'تعذر تحميل سجل الإقامات.')}</div>`;
     }
@@ -282,6 +292,14 @@
       const historyBtn = e.target.closest('button[data-action="guest-reservation-history"]');
       if (historyBtn) {
         await openGuestReservationHistory(historyBtn.dataset.id);
+        return;
+      }
+
+      const statementBtn = e.target.closest('button[data-action="guest-statement"]');
+      if (statementBtn) {
+        if (App?.Helpers?.openGuestStatementModal) {
+          await App.Helpers.openGuestStatementModal(parseInt(statementBtn.dataset.id, 10));
+        }
         return;
       }
 

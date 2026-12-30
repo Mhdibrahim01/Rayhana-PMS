@@ -111,6 +111,9 @@
   const paymentModalPaidAmount = document.getElementById('payment-modal-paid-amount');
   const paymentModalRemainingBalance = document.getElementById('payment-modal-remaining-balance');
   const paymentNewAmount = document.getElementById('payment-new-amount');
+  const paymentMonthlyPeriodGroup = document.getElementById('payment-monthly-period-group');
+  const paymentMonthlyPeriodSelect = document.getElementById('payment-monthly-period-select');
+  const paymentMonthlyPeriodBalance = document.getElementById('payment-monthly-period-balance');
   const paymentMethodSelectModal = document.getElementById('payment-method-select-modal');
   const btnClosePaymentModal = document.getElementById('btn-close-payment-modal');
   const btnCancelPaymentModal = document.getElementById('btn-cancel-payment-modal');
@@ -212,7 +215,7 @@
   const MONTHLY_PACKAGE_NIGHTS = 30;
   function getMonthlyPackageTotal(effectiveRate, discount) {
     const months = arguments.length > 2 ? Math.max(1, parseInt(arguments[2], 10) || 1) : 1;
-    return Math.max(0, roundMoney((effectiveRate * months) - (discount || 0)));
+    return Math.max(0, roundMoney((effectiveRate * months) - ((discount || 0) * months)));
   }
   function getOperationalBusinessDate() {
     return App.State.businessDate || '';
@@ -668,6 +671,12 @@
 
   function calculatePrice(forceSyncPaid = false) {
     const bType = bookingTypeSelect ? bookingTypeSelect.value : 'عادي';
+    const discountLabel = document.querySelector('label[for="discount-amount-input"]');
+    const discountHint = discountAmountInput?.parentElement?.querySelector('.form-hint');
+    if (bType !== 'حجز شهري') {
+      if (discountLabel) discountLabel.textContent = 'قيمة الخصم (ر.س)';
+      if (discountHint) discountHint.textContent = 'يُخصم مباشرة من إجمالي الإقامة';
+    }
 
     const selectedOption = roomSelect ? roomSelect.options[roomSelect.selectedIndex] : null;
     const defaultRoomPrice = selectedOption
@@ -712,6 +721,8 @@
     if (bType === 'حجز شهري') {
       const durationSelect = document.getElementById('monthly-duration-select');
       const months = (durationSelect && parseInt(durationSelect.value, 10)) || 1;
+      if (discountLabel) discountLabel.textContent = 'الخصم لكل شهر (ر.س)';
+      if (discountHint) discountHint.textContent = 'يُخصم من كل شهر كامل من مدة الإقامة.';
       if (checkInInput.value) {
         const calendarOut = months > 1 ? getCalendarMonthCheckOut(checkInInput.value, months) : getCalendarMonthCheckOut(checkInInput.value);
         if (calendarOut) checkOutInput.value = calendarOut;
@@ -722,6 +733,7 @@
       const durationBadge = document.getElementById('monthly-duration-badge');
       const packageSubtotal = roundMoney(effectiveRate);
       const totalMonthlyCharge = roundMoney(packageSubtotal * months);
+      const totalMonthlyDiscount = roundMoney(discount * months);
       if (durationBadge) {
         const mLabel = months === 1 ? '1 شهر تقويمي' : (months === 2 ? 'شهران تقويميان' : `${months} أشهر تقويمية`);
         durationBadge.textContent = `${mLabel} (${totalMonthlyCharge.toLocaleString()} ر.س)`;
@@ -731,7 +743,7 @@
         const monthsText = months === 1 ? 'شهر' : (months === 2 ? 'شهران' : `${months} أشهر`);
         if (discount > 0) {
           priceCalculationBreakdown.style.display = 'inline';
-          priceCalculationBreakdown.textContent = `(${monthsText} × ${effectiveRate.toLocaleString()} = ${totalMonthlyCharge.toFixed(2)} - خصم: ${discount.toFixed(2)})`;
+          priceCalculationBreakdown.textContent = `(${monthsText} × ${effectiveRate.toLocaleString()} = ${totalMonthlyCharge.toFixed(2)} - خصم ${monthsText}: ${totalMonthlyDiscount.toFixed(2)})`;
         } else if (months > 1) {
           priceCalculationBreakdown.style.display = 'inline';
           priceCalculationBreakdown.textContent = `(${monthsText} × ${effectiveRate.toLocaleString()} = ${totalMonthlyCharge.toFixed(2)} ر.س)`;
@@ -881,10 +893,36 @@
     }
   }
   // =========================================================================
-  // RETURNING GUEST AUTO-FILL SYSTEM (البحث التلقائي عن النزلاء السابقين)
+  // RETURNING GUEST AUTO-FILL & QUICK SEARCH SYSTEM (البحث والاسترجاع التلقائي)
   // =========================================================================
   let lastAutoFilledGuestId = null;
   let autofillDebounceTimer = null;
+  let resGuestSearchTimer = null;
+  let resGuestSearchReqId = 0;
+
+  const resGuestQuickSearch = document.getElementById('res-guest-quick-search');
+  const resGuestQuickSuggestions = document.getElementById('res-guest-quick-suggestions');
+
+  function normalizeArabicDigitsForLookup(val) {
+    return String(val || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  }
+
+  function formatStaysCountAr(stays) {
+    const n = parseInt(stays, 10) || 0;
+    if (n === 0) return 'بدون إقامات سابقة مكتملة';
+    if (n === 1) return 'إقامة سابقة واحدة';
+    if (n === 2) return 'إقامتان سابقتان';
+    if (n >= 3 && n <= 10) return `${n} إقامات سابقة`;
+    return `${n} إقامة سابقة`;
+  }
+
+  function hideResGuestSuggestions() {
+    if (resGuestQuickSuggestions) {
+      resGuestQuickSuggestions.style.display = 'none';
+      resGuestQuickSuggestions.innerHTML = '';
+      resGuestQuickSuggestions._items = [];
+    }
+  }
 
   function resetAutofillBanner() {
     lastAutoFilledGuestId = null;
@@ -894,6 +932,10 @@
     if (bannedGuestWarning) {
       bannedGuestWarning.style.display = 'none';
     }
+    if (resGuestQuickSearch) {
+      resGuestQuickSearch.value = '';
+    }
+    hideResGuestSuggestions();
   }
 
   function highlightField(el) {
@@ -902,9 +944,167 @@
     setTimeout(() => el.classList.remove('input-autofill-highlight'), 1600);
   }
 
-  async function handleGuestAutofill(triggeredBy, eventType) {
-    const phoneVal = guestPhoneInput ? guestPhoneInput.value.trim() : '';
-    const idVal = guestIdNumberInput ? guestIdNumberInput.value.trim() : '';
+  function applyQuickSearchGuest(guest) {
+    if (!guest) return;
+    clearFieldError(guestPhoneInput, guestPhoneError);
+    clearFieldError(guestIdNumberInput, guestIdError);
+
+    lastAutoFilledGuestId = guest.id || null;
+
+    if (guestNameInput && guest.name) {
+      guestNameInput.value = guest.name;
+      highlightField(guestNameInput);
+    }
+    if (guestPhoneInput) {
+      guestPhoneInput.value = guest.phone || '';
+      if (guest.phone) highlightField(guestPhoneInput);
+    }
+    if (guestIdNumberInput) {
+      guestIdNumberInput.value = guest.id_number || '';
+      if (guest.id_number) highlightField(guestIdNumberInput);
+    }
+    if (guestNationalityInput) {
+      const nat = guest.nationality || 'سعودي';
+      if (window.setSelectNationality) {
+        window.setSelectNationality(guestNationalityInput, nat);
+      } else {
+        guestNationalityInput.value = nat;
+      }
+      highlightField(guestNationalityInput);
+    }
+
+    if (bannedGuestWarning) {
+      if (Number(guest.is_banned) === 1) {
+        if (bannedGuestMsg) {
+          const reasonText = guest.ban_reason ? ` (سبب الحظر: ${escapeHtml(guest.ban_reason)})` : '';
+          bannedGuestMsg.innerHTML = `<strong>تنبيه (نزيل محظور):</strong> هذا النزيل مدرج في قائمة الحظر${reasonText}.`;
+        }
+        bannedGuestWarning.style.display = 'flex';
+      } else {
+        bannedGuestWarning.style.display = 'none';
+      }
+    }
+
+    const stays = parseInt(guest.total_stays, 10) || 0;
+    const staysText = formatStaysCountAr(stays);
+    if (autofillGuestStatus && autofillGuestMsg) {
+      autofillGuestMsg.innerHTML = stays > 0
+        ? `<strong>تم اختيار النزيل السابق:</strong> ${escapeHtml(guest.name)} (${staysText}) - تم ملء البيانات تلقائياً.`
+        : `<strong>نزيل مسجل:</strong> ${escapeHtml(guest.name)} (${staysText}) - تم استرجاع البيانات تلقائياً.`;
+      autofillGuestStatus.style.display = 'flex';
+    }
+
+    showToast(`تم اختيار النزيل "${guest.name}" وملء بياناته تلقائياً.`, 'success');
+  }
+
+  async function runResGuestQuickSearch(query) {
+    const q = normalizeArabicDigitsForLookup(String(query || '').trim());
+    if (!resGuestQuickSuggestions) return;
+    if (q.length < 2) {
+      hideResGuestSuggestions();
+      return;
+    }
+
+    const reqId = ++resGuestSearchReqId;
+    try {
+      let list = [];
+      if (typeof window.api.getGuestsPaginated === 'function') {
+        const res = await window.api.getGuestsPaginated({ search: q, page: 1, limit: 10 });
+        if (reqId !== resGuestSearchReqId) return;
+        list = res?.success && Array.isArray(res.data) ? res.data : [];
+      } else if (typeof window.api.getAllGuests === 'function') {
+        const res = await window.api.getAllGuests({ search: q, page: 1, limit: 10 });
+        if (reqId !== resGuestSearchReqId) return;
+        list = res?.success && Array.isArray(res.data) ? res.data : [];
+      } else if (typeof window.api.searchGuest === 'function') {
+        const res = await window.api.searchGuest(q);
+        if (reqId !== resGuestSearchReqId) return;
+        if (res?.success && res.guest) list = [res.guest];
+      }
+
+      if (!list.length) {
+        resGuestQuickSuggestions.innerHTML = '<div style="padding:10px 12px; font-size:0.8rem; color:#64748b; text-align:center;">لا توجد نتائج مطابقة — يمكنك إدخال بيانات النزيل الجديد مباشرة.</div>';
+        resGuestQuickSuggestions._items = [];
+        resGuestQuickSuggestions.style.display = 'block';
+        return;
+      }
+
+      resGuestQuickSuggestions.innerHTML = list.slice(0, 8).map((g, idx) => {
+        const stays = parseInt(g.total_stays, 10) || 0;
+        const staysMeta = stays > 0 ? ` • ${formatStaysCountAr(stays)}` : '';
+        return `
+          <button type="button" class="grp-guest-suggestion-item" data-res-guest-pick-idx="${idx}">
+            <div>
+              <div style="font-weight:800; color:#0f172a;">
+                ${escapeHtml(g.name)}
+                ${Number(g.is_banned) === 1 ? '<span class="badge badge-danger" style="font-size:0.68rem; margin-right:5px;">محظور</span>' : ''}
+              </div>
+              <div style="font-size:0.74rem; color:#64748b;">
+                ${g.phone ? `<bdi dir="ltr">${escapeHtml(g.phone)}</bdi>` : ''}${g.id_number ? ` • هوية: <bdi dir="ltr">${escapeHtml(g.id_number)}</bdi>` : ''}${g.nationality ? ` • ${escapeHtml(g.nationality)}` : ''}${staysMeta}
+              </div>
+            </div>
+            <span style="font-size:0.74rem; font-weight:700; color:#1d4ed8;">اختيار</span>
+          </button>
+        `;
+      }).join('');
+      resGuestQuickSuggestions._items = list.slice(0, 8);
+      resGuestQuickSuggestions.style.display = 'block';
+    } catch (_) {
+      hideResGuestSuggestions();
+    }
+  }
+
+  if (resGuestQuickSearch) {
+    resGuestQuickSearch.addEventListener('input', (e) => {
+      clearTimeout(resGuestSearchTimer);
+      const val = e.target.value;
+      resGuestSearchTimer = setTimeout(() => runResGuestQuickSearch(val), 180);
+    });
+    resGuestQuickSearch.addEventListener('focus', (e) => {
+      const val = String(e.target.value || '').trim();
+      if (val.length >= 2) runResGuestQuickSearch(val);
+    });
+    resGuestQuickSearch.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const firstMatch = resGuestQuickSuggestions?._items?.[0];
+        if (firstMatch) {
+          applyQuickSearchGuest(firstMatch);
+          resGuestQuickSearch.value = '';
+          hideResGuestSuggestions();
+        } else if (resGuestQuickSearch.value.trim().length >= 2) {
+          runResGuestQuickSearch(resGuestQuickSearch.value);
+        }
+      } else if (e.key === 'Escape' && resGuestQuickSuggestions?.style.display === 'block') {
+        e.stopPropagation();
+        hideResGuestSuggestions();
+      }
+    });
+  }
+
+  if (resGuestQuickSuggestions) {
+    resGuestQuickSuggestions.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-res-guest-pick-idx]');
+      if (!btn) return;
+      const idx = parseInt(btn.dataset.resGuestPickIdx, 10);
+      const picked = resGuestQuickSuggestions._items?.[idx];
+      if (picked) {
+        applyQuickSearchGuest(picked);
+        if (resGuestQuickSearch) resGuestQuickSearch.value = '';
+      }
+      hideResGuestSuggestions();
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (resGuestQuickSuggestions?.style.display === 'block' && !e.target.closest('.grp-guest-search-wrap')) {
+      hideResGuestSuggestions();
+    }
+  });
+
+  async function handleGuestAutofill(triggeredBy) {
+    const phoneVal = normalizeArabicDigitsForLookup(guestPhoneInput ? guestPhoneInput.value.trim() : '');
+    const idVal = normalizeArabicDigitsForLookup(guestIdNumberInput ? guestIdNumberInput.value.trim() : '');
 
     const activeVal = triggeredBy === 'phone' ? phoneVal : idVal;
 
@@ -917,7 +1117,10 @@
     }
 
     try {
-      const res = await window.api.searchGuest({ phone: phoneVal, id_number: idVal });
+      const queryPayload = triggeredBy === 'id'
+        ? { phone: '', id_number: idVal }
+        : { phone: phoneVal, id_number: '' };
+      const res = await window.api.searchGuest(queryPayload);
       if (res && res.success && res.guest) {
         const guest = res.guest;
 
@@ -1094,16 +1297,17 @@
       }
     }
 
-    // 2. Phone Number: Must start with 05 and be exactly 10 digits (Inline error)
-    if (!guestPhone) {
+    // 2. Phone Number: Local or International (7 to 15 digits)
+    const cleanGuestPhone = guestPhone ? String(guestPhone).trim().replace(/[\s\-\(\)]/g, '') : '';
+    if (!cleanGuestPhone) {
       setFieldError(guestPhoneInput, guestPhoneError, 'يرجى إدخال رقم جوال النزيل.');
       if (guestPhoneInput) guestPhoneInput.focus();
       return { valid: false, inline: true, error: 'يرجى إدخال رقم جوال النزيل.' };
     }
-    if (!/^05\d{8}$/.test(guestPhone)) {
-      setFieldError(guestPhoneInput, guestPhoneError, 'رقم الجوال غير صحيح: يجب أن يبدأ بـ 05 ويتكون من 10 أرقام (مثال: 0501234567).');
+    if (!/^(?:\+|00)?[0-9]{7,15}$/.test(cleanGuestPhone)) {
+      setFieldError(guestPhoneInput, guestPhoneError, 'رقم الجوال غير صحيح: يرجى إدخال رقم هاتف صحيح من 7 إلى 15 رقماً (محلي أو دولي).');
       if (guestPhoneInput) guestPhoneInput.focus();
-      return { valid: false, inline: true, error: 'رقم الجوال غير صحيح: يجب أن يبدأ بـ 05 ويتكون من 10 أرقام.' };
+      return { valid: false, inline: true, error: 'رقم الجوال غير صحيح: يرجى إدخال رقم هاتف صحيح من 7 إلى 15 رقماً.' };
     }
 
     // 3. National ID (10 digits) OR Passport (6-9 alphanumeric characters) (Inline error)
@@ -1163,9 +1367,10 @@
       if (newCustomerName) { newCustomerName.focus(); highlightField(newCustomerName); }
       return { valid: false, error: 'يرجى إدخال اسم العميل / النزيل.' };
     }
-    if (phone && !/^05\d{8}$/.test(phone)) {
+    const cleanPhone = phone ? String(phone).trim().replace(/[\s\-\(\)]/g, '') : '';
+    if (cleanPhone && !/^(?:\+|00)?[0-9]{7,15}$/.test(cleanPhone)) {
       if (newCustomerPhone) { newCustomerPhone.focus(); highlightField(newCustomerPhone); }
-      return { valid: false, error: 'رقم الجوال غير صحيح: يجب أن يبدأ بـ 05 ويتكون من 10 أرقام بالضبط (مثال: 0501234567).' };
+      return { valid: false, error: 'رقم الجوال غير صحيح: يرجى إدخال رقم هاتف صحيح من 7 إلى 15 رقماً (محلي أو دولي).' };
     }
     if (id_number && !/^(?:\d{10}|[a-zA-Z0-9]{6,9})$/i.test(id_number)) {
       if (newCustomerId) { newCustomerId.focus(); highlightField(newCustomerId); }
@@ -1596,6 +1801,8 @@
   }
   clearFieldError(guestPhoneInput, guestPhoneError);
   clearFieldError(guestIdNumberInput, guestIdError);
+  if (resGuestQuickSearch) resGuestQuickSearch.value = '';
+  hideResGuestSuggestions();
   isPaidAmountCustomized = false;
 
   // Reservation defaults follow the persisted open hotel date, which advances only
@@ -1679,6 +1886,8 @@
     newReservationModal.style.display = 'none';
     clearFieldError(guestPhoneInput, guestPhoneError);
     clearFieldError(guestIdNumberInput, guestIdError);
+    if (resGuestQuickSearch) resGuestQuickSearch.value = '';
+    hideResGuestSuggestions();
     isPaidAmountCustomized = false;
     unlockRoomSelect();
     resetNewReservationCompanions();
@@ -1698,6 +1907,46 @@
 
   if (btnCloseNewReservation) {
     btnCloseNewReservation.addEventListener('click', closeNewReservationModal);
+  }
+
+  const btnSwitchToMultiroom = document.getElementById('btn-switch-to-multiroom');
+  if (btnSwitchToMultiroom) {
+    btnSwitchToMultiroom.addEventListener('click', () => {
+      if (!App?.Helpers?.openMultiRoomBookingModal) {
+        showToast('تعذر فتح شاشة الحجز متعدد الغرف حالياً.', 'error');
+        return;
+      }
+      const natSelectVal = guestNationalityInput ? guestNationalityInput.value : 'سعودي';
+      const natCustomEl = document.getElementById('guest-nationality-custom');
+      const resolvedNationality = natSelectVal === 'أخرى'
+        ? (natCustomEl && natCustomEl.value.trim() ? natCustomEl.value.trim() : 'أخرى')
+        : (natSelectVal || 'سعودي');
+      const parsedRoomId = roomSelect && roomSelect.value ? parseInt(roomSelect.value, 10) : null;
+      const parsedRate = nightlyRateInput && nightlyRateInput.value !== ''
+        ? Number(nightlyRateInput.value)
+        : null;
+      const draft = {
+        isDraft: true,
+        guestId: lastAutoFilledGuestId || null,
+        guestName: guestNameInput ? guestNameInput.value.trim() : '',
+        guestPhone: guestPhoneInput ? guestPhoneInput.value.trim() : '',
+        guestIdNumber: guestIdNumberInput ? guestIdNumberInput.value.trim() : '',
+        guestNationality: resolvedNationality,
+        bookingType: bookingTypeSelect ? bookingTypeSelect.value : 'عادي',
+        roomId: Number.isFinite(parsedRoomId) && parsedRoomId > 0 ? parsedRoomId : null,
+        customRate: Number.isFinite(parsedRate) && parsedRate >= 0 ? parsedRate : null,
+        checkInDate: checkInInput ? checkInInput.value : '',
+        checkOutDate: checkOutInput ? checkOutInput.value : '',
+        monthsCount: (monthlyDurationSelect && parseInt(monthlyDurationSelect.value, 10)) || 1,
+        discountAmount: discountAmountInput ? Number(discountAmountInput.value || 0) : 0,
+        discountReason: discountReasonInput ? discountReasonInput.value.trim() : '',
+        paidAmount: paidAmountInput ? Number(paidAmountInput.value || 0) : 0,
+        depositAmount: depositAmountInput ? Number(depositAmountInput.value || 0) : 0,
+        paymentMethod: paymentMethodSelect ? paymentMethodSelect.value : 'نقداً'
+      };
+      closeNewReservationModal();
+      App.Helpers.openMultiRoomBookingModal(draft);
+    });
   }
 
   if (newReservationModal) {
@@ -1821,6 +2070,7 @@
         const pillActive = document.getElementById('tab-pill-active');
         const pillToday = document.getElementById('tab-pill-today');
         const pillLate = document.getElementById('tab-pill-late');
+        const pillGroups = document.getElementById('tab-pill-groups');
         const pillCompleted = document.getElementById('tab-pill-completed');
         const pillCancelled = document.getElementById('tab-pill-cancelled');
 
@@ -1828,6 +2078,7 @@
         if (pillActive) pillActive.textContent = Number(sum.activeCount || 0).toLocaleString('en-US');
         if (pillToday) pillToday.textContent = Number(sum.todayCount || 0).toLocaleString('en-US');
         if (pillLate) pillLate.textContent = effectiveLateCount.toLocaleString('en-US');
+        if (pillGroups) pillGroups.textContent = Number(sum.groupsCount || 0).toLocaleString('en-US');
         if (pillCompleted) pillCompleted.textContent = Number(sum.completedCount || 0).toLocaleString('en-US');
         if (pillCancelled) pillCancelled.textContent = Number(sum.cancelledCount || 0).toLocaleString('en-US');
       } else {
@@ -1949,6 +2200,13 @@
           <td style="font-family: monospace; font-weight: 700; color: var(--primary); white-space: nowrap;">#${r.id}</td>
           <td class="res-cell-guest">
             <div class="res-guest-name">${escapeHtml(r.guest_name)}</div>
+            ${r.group_id ? `
+              <div>
+                <button type="button" class="corp-badge-pill" data-open-group-folio-id="${r.group_id}" title="فتح ملف الحجز متعدد الغرف والفاتورة الموحدة">
+                  🛏️ مجموعة • <bdi dir="ltr">${escapeHtml(r.group_code || ('GRP-' + r.group_id))}</bdi>${Number(r.group_rooms_count) > 1 ? ` (${r.group_rooms_count} غرف)` : ''}
+                </button>
+              </div>
+            ` : ''}
             <div class="res-guest-meta">
               ${r.guest_nationality ? `<span class="res-guest-nat-tag" style="font-size: 0.72rem; font-weight: 600; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 4px; display: inline-block;">${escapeHtml(r.guest_nationality)}</span>` : ''}
               ${r.guest_nationality && (r.guest_id_number || r.guest_phone) ? `<span class="res-meta-dot">•</span>` : ''}
@@ -2075,6 +2333,22 @@
     const canCollectBalance = isConfirmed || r.status === 'ملغي جزئي' || (r.status === 'مكتمل' && remaining > 0.005);
 
     const items = [];
+
+    // Multi-Room Group Consolidated Invoice & Folio shortcuts
+    if (r.group_id) {
+      items.push(`
+        <button type="button" class="res-overflow-item" data-open-group-invoice-id="${r.group_id}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          <span>🧾 الفاتورة الموحدة للمجموعة (${escapeHtml(r.group_code || '')})</span>
+        </button>
+      `);
+      items.push(`
+        <button type="button" class="res-overflow-item" data-open-group-folio-id="${r.group_id}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M9 3v18"></path></svg>
+          <span>🛏️ إدارة الحجز متعدد الغرف (${Number(r.group_rooms_count || 1)} غرف)</span>
+        </button>
+      `);
+    }
 
     // Preview
     items.push(`
@@ -2226,6 +2500,7 @@
         'مؤكد': 'الحالة: نشطة',
         'today': 'الحالة: اليوم',
         'late': 'الحالة: متأخرة',
+        'groups': 'النوع: متعددة الغرف',
         'مكتمل': 'الحالة: مكتملة',
         'ملغي': 'الحالة: ملغاة'
       };
@@ -2537,6 +2812,39 @@
   // =========================================================================
 
   let currentPayingReservation = null;
+  let currentPayingMonthlyPeriods = [];
+  const getSelectedMonthlyPaymentPeriod = () => {
+    const selectedId = Number(paymentMonthlyPeriodSelect?.value || 0);
+    return currentPayingMonthlyPeriods.find(period => Number(period.id) === selectedId) || null;
+  };
+  function updateMonthlyPaymentSelection({ fillAmount = false } = {}) {
+    if (!currentPayingReservation || currentPayingReservation.booking_type !== 'حجز شهري') return;
+    const period = getSelectedMonthlyPaymentPeriod();
+    const balance = Math.max(0, roundMoney(period?.remaining || 0));
+    const totalLabel = document.getElementById('payment-modal-total-label');
+    const paidLabel = document.getElementById('payment-modal-paid-label');
+    const saveButton = document.getElementById('btn-save-payment');
+    if (totalLabel) totalLabel.textContent = 'استحقاق الشهر المختار';
+    if (paidLabel) paidLabel.textContent = 'المسدد عن هذا الشهر';
+    if (paymentModalTotalPrice) paymentModalTotalPrice.textContent = `${roundMoney(period?.totalCharge || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ريال`;
+    if (paymentModalPaidAmount) paymentModalPaidAmount.textContent = `${roundMoney(period?.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ريال`;
+    if (paymentModalRemainingBalance) {
+      paymentModalRemainingBalance.textContent = `${balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ريال`;
+      paymentModalRemainingBalance.style.color = balance > 0 ? '#dc2626' : '#05963d';
+    }
+    if (paymentMonthlyPeriodBalance) {
+      const receipts = (period?.payments || []).map(payment => `${payment.receiptNumber} (${roundMoney(payment.amount).toFixed(2)} ر.س)`).join('، ');
+      paymentMonthlyPeriodBalance.textContent = period
+        ? `المتبقي على ${period.title}: ${balance.toFixed(2)} ر.س${receipts ? ` | السندات المرتبطة: ${receipts}` : ''}`
+        : 'لا توجد فترة إقامة عليها رصيد متبقٍ.';
+    }
+    if (paymentNewAmount) {
+      paymentNewAmount.max = balance > 0 ? balance.toFixed(2) : '0';
+      if (fillAmount) paymentNewAmount.value = balance > 0 ? balance.toFixed(2) : '';
+      else if (Number(paymentNewAmount.value) - balance > 0.005) paymentNewAmount.value = balance > 0 ? balance.toFixed(2) : '';
+    }
+    if (saveButton) saveButton.disabled = !period || balance <= 0.005;
+  }
   const getReservationPaidForPayments = (reservation) => {
     const useLedgerBalance = reservation?.status === 'ملغي جزئي' && reservation?.payment_status === 'مدفوع جزئياً';
     const amount = useLedgerBalance ? reservation.ledger_paid_amount : reservation?.paid_amount;
@@ -2576,7 +2884,20 @@
     }
 
     currentPayingReservation = res;
+    currentPayingMonthlyPeriods = [];
     const isContract = res.booking_type === 'عقد مفتوح';
+    const isMonthly = res.booking_type === 'حجز شهري';
+    if (isMonthly) {
+      try {
+        const periodsResult = await window.api.getMonthlyBillingPeriods(targetId);
+        if (!periodsResult?.success) throw new Error(periodsResult?.error || 'تعذر تحميل فترات الإقامة الشهرية.');
+        currentPayingMonthlyPeriods = Array.isArray(periodsResult.data) ? periodsResult.data : [];
+      } catch (err) {
+        currentPayingReservation = null;
+        showToast(err.message || 'تعذر تحميل فترات الإقامة الشهرية.', 'error');
+        return;
+      }
+    }
     const businessToday = window.DashboardApp.State.businessDate || getLocalDateString();
     const checkOutDateStr = String(res.check_out_date || '').slice(0, 10);
     const isOverdue = res.status === 'مؤكد' && !isContract && checkOutDateStr && checkOutDateStr < businessToday;
@@ -2640,6 +2961,36 @@
       }
     }
 
+    if (paymentMonthlyPeriodGroup) paymentMonthlyPeriodGroup.style.display = isMonthly ? 'block' : 'none';
+    if (paymentMonthlyPeriodSelect) {
+      paymentMonthlyPeriodSelect.required = isMonthly;
+      paymentMonthlyPeriodSelect.innerHTML = isMonthly
+        ? `<option value="">اختر شهر الإقامة</option>${currentPayingMonthlyPeriods.map(period => {
+          const remaining = Math.max(0, roundMoney(period.remaining || 0));
+          const status = remaining > 0.005 ? `متبقي ${remaining.toFixed(2)} ر.س` : 'مسدد بالكامل';
+          return `<option value="${Number(period.id)}" ${remaining <= 0.005 ? 'disabled' : ''}>${escapeHtml(period.title)} (${formatArabicDateRange(period.startDate, period.endDate)}) — ${status}</option>`;
+        }).join('')}`
+        : '';
+      if (isMonthly) {
+        const firstOutstanding = currentPayingMonthlyPeriods.find(period => Number(period.remaining) > 0.005);
+        if (firstOutstanding) paymentMonthlyPeriodSelect.value = String(firstOutstanding.id);
+      }
+    }
+    if (isMonthly) {
+      const totalLabel = document.getElementById('payment-modal-total-label');
+      const paidLabel = document.getElementById('payment-modal-paid-label');
+      if (totalLabel) totalLabel.textContent = 'استحقاق الشهر المختار';
+      if (paidLabel) paidLabel.textContent = 'المسدد عن هذا الشهر';
+      updateMonthlyPaymentSelection({ fillAmount: true });
+    } else {
+      const totalLabel = document.getElementById('payment-modal-total-label');
+      const paidLabel = document.getElementById('payment-modal-paid-label');
+      if (totalLabel) totalLabel.textContent = 'إجمالي الحجز';
+      if (paidLabel) paidLabel.textContent = 'المسدد مسبقاً';
+      const saveButton = document.getElementById('btn-save-payment');
+      if (saveButton) saveButton.disabled = false;
+    }
+
     modal.style.display = 'flex';
     setTimeout(() => {
       if (inputAmount) {
@@ -2657,6 +3008,7 @@
       addPaymentForm.reset();
     }
     currentPayingReservation = null;
+    currentPayingMonthlyPeriods = [];
   }
 
   if (btnClosePaymentModal) {
@@ -2676,6 +3028,11 @@
   if (btnPayFullRemaining) {
     btnPayFullRemaining.addEventListener('click', () => {
       if (!currentPayingReservation) return;
+      if (currentPayingReservation.booking_type === 'حجز شهري') {
+        updateMonthlyPaymentSelection({ fillAmount: true });
+        if (paymentNewAmount) paymentNewAmount.focus();
+        return;
+      }
       const total = roundMoney(currentPayingReservation.total_price || 0);
       const paid = getReservationPaidForPayments(currentPayingReservation);
       const isContract = currentPayingReservation.booking_type === 'عقد مفتوح';
@@ -2688,12 +3045,17 @@
     });
   }
 
+  if (paymentMonthlyPeriodSelect) {
+    paymentMonthlyPeriodSelect.addEventListener('change', () => updateMonthlyPaymentSelection({ fillAmount: true }));
+  }
+
   if (addPaymentForm) {
     addPaymentForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const resId = parseInt(paymentReservationId.value, 10);
       const newAmount = roundMoney(paymentNewAmount.value);
       const method = paymentMethodSelectModal ? paymentMethodSelectModal.value : 'نقداً';
+      const monthlyPeriod = currentPayingReservation?.booking_type === 'حجز شهري' ? getSelectedMonthlyPaymentPeriod() : null;
 
       if (!resId || isNaN(resId)) {
         showToast('معرف الحجز غير صالح.', 'error');
@@ -2702,6 +3064,17 @@
       if (!Number.isFinite(newAmount) || newAmount <= 0) {
         showToast('يرجى إدخال مبلغ سداد صحيح وموجب أكبر من الصفر.', 'error');
         return;
+      }
+
+      if (currentPayingReservation?.booking_type === 'حجز شهري') {
+        if (!monthlyPeriod) {
+          showToast('يرجى اختيار شهر الإقامة الذي تخصه الدفعة.', 'error');
+          return;
+        }
+        if (newAmount - Number(monthlyPeriod.remaining || 0) > 0.005) {
+          showToast(`المبلغ المدخل يتجاوز المتبقي على ${monthlyPeriod.title} (${Number(monthlyPeriod.remaining || 0).toLocaleString()} ريال).`, 'error');
+          return;
+        }
       }
 
       if (currentPayingReservation && currentPayingReservation.booking_type !== 'عقد مفتوح') {
@@ -2727,6 +3100,7 @@
           reservationId: resId,
           newAmount: newAmount,
           paymentMethod: method,
+          monthlyPeriodId: monthlyPeriod?.id || null,
           userId: activeUserId ? parseInt(activeUserId, 10) : null
         });
 
@@ -3593,7 +3967,7 @@
         : parseFloat(currentExtendingReservation.price_per_night || 0);
     }
 
-    const discountAmount = Math.max(0, parseFloat(extendDiscountInput ? extendDiscountInput.value : 0) || 0);
+    const discountPerMonth = Math.max(0, parseFloat(extendDiscountInput ? extendDiscountInput.value : 0) || 0);
     const currentTotal = roundMoney(currentExtendingReservation.total_price || 0);
 
     if (!newDateStr || newDateStr <= oldDateStr) {
@@ -3624,25 +3998,37 @@
 
     let extMonths = 0;
     if (isMonthlyReservation && monthlyRate > 0 && typeof getCalendarMonthCheckOut === 'function') {
-      for (let m = 1; m <= 12; m++) {
-        if (newDateStr === getCalendarMonthCheckOut(oldDateStr, m)) {
-          extMonths = m;
-          break;
-        }
+      for (let m = 1; m <= 120; m++) {
+        const boundary = getCalendarMonthCheckOut(oldDateStr, m);
+        if (!boundary || boundary > newDateStr) break;
+        extMonths = m;
       }
     }
 
+    const fullMonthEnd = isMonthlyReservation && extMonths > 0
+      ? getCalendarMonthCheckOut(oldDateStr, extMonths)
+      : oldDateStr;
+    const partialNights = isMonthlyReservation && fullMonthEnd < newDateStr
+      ? Math.max(0, Math.round((Date.parse(`${newDateStr}T00:00:00Z`) - Date.parse(`${fullMonthEnd}T00:00:00Z`)) / 86400000))
+      : (isMonthlyReservation ? 0 : currentCalcExtraNights);
+
     let baseCost;
-    if (extMonths > 0) {
-      baseCost = roundMoney(extMonths * monthlyRate);
+    if (isMonthlyReservation) {
+      baseCost = roundMoney((extMonths * monthlyRate) + (partialNights * nightlyRate));
       const monthsLabel = extMonths === 1 ? 'شهر تقويمي' : (extMonths === 2 ? 'شهران تقويميان' : `${extMonths} أشهر تقويمية`);
-      if (extendCalcRatePreview) extendCalcRatePreview.textContent = `${baseCost.toLocaleString()} ر.س (${monthsLabel})`;
+      const durationParts = [];
+      if (extMonths > 0) durationParts.push(monthsLabel);
+      if (partialNights > 0) durationParts.push(`${partialNights} ${partialNights === 1 ? 'ليلة' : 'ليالٍ'} إضافية`);
+      if (extendCalcRatePreview) extendCalcRatePreview.textContent = `${baseCost.toLocaleString()} ر.س (${durationParts.join(' + ') || 'ليالٍ إضافية'})`;
     } else {
       baseCost = roundMoney(currentCalcExtraNights * nightlyRate);
       if (extendCalcRatePreview) extendCalcRatePreview.textContent = `${nightlyRate.toLocaleString()} ر.س`;
     }
 
-    currentCalcAdditionalCost = Math.max(0, roundMoney(baseCost - discountAmount));
+    const appliedDiscount = isMonthlyReservation
+      ? roundMoney(discountPerMonth * extMonths)
+      : discountPerMonth;
+    currentCalcAdditionalCost = Math.max(0, roundMoney(baseCost - appliedDiscount));
     currentCalcNewTotal = roundMoney(currentTotal + currentCalcAdditionalCost);
 
     const nightsLabel = currentCalcExtraNights === 1 ? 'ليلة واحدة' : (currentCalcExtraNights === 2 ? 'ليلتين' : `${currentCalcExtraNights} ليالٍ`);
@@ -3650,13 +4036,22 @@
     if (extendAdditionalCostPreview) extendAdditionalCostPreview.textContent = `+${currentCalcAdditionalCost.toLocaleString()} ر.س`;
     
     if (extendDiscountBadge) {
-      if (discountAmount > 0) {
-        extendDiscountBadge.textContent = `(خصم: -${discountAmount.toLocaleString()} ر.س)`;
+      if (appliedDiscount > 0) {
+        extendDiscountBadge.textContent = isMonthlyReservation && extMonths > 1
+          ? `(خصم شهري: ${discountPerMonth.toLocaleString()} × ${extMonths} = -${appliedDiscount.toLocaleString()} ر.س)`
+          : `(خصم: -${appliedDiscount.toLocaleString()} ر.س)`;
         extendDiscountBadge.style.display = 'block';
       } else {
         extendDiscountBadge.style.display = 'none';
       }
     }
+
+    const extendDiscountLabel = document.querySelector('label[for="extend-discount-input"]');
+    const extendDiscountHint = extendDiscountInput?.parentElement?.querySelector('small');
+    if (extendDiscountLabel && isMonthlyReservation) extendDiscountLabel.textContent = 'الخصم لكل شهر كامل (ر.س)';
+    else if (extendDiscountLabel) extendDiscountLabel.textContent = 'خصم على التمديد (ر.س)';
+    if (extendDiscountHint && isMonthlyReservation) extendDiscountHint.textContent = 'يُطبق على الأشهر الكاملة فقط، ولا يُخصم من الليالي الإضافية.';
+    else if (extendDiscountHint) extendDiscountHint.textContent = '(خصم خاص يخصم من التكلفة)';
 
     if (extendNewTotalPreview) extendNewTotalPreview.textContent = `${currentCalcNewTotal.toLocaleString()} ر.س`;
 
@@ -3954,7 +4349,7 @@
 
           if (typeof openInvoiceModal === 'function' && (res.isMonthly || res.receiptNumber)) {
             setTimeout(() => {
-              openInvoiceModal(numResId, { receiptNumber: res.receiptNumber || null });
+              openInvoiceModal(numResId);
             }, 350);
           }
         } else {

@@ -59,6 +59,7 @@ contextBridge.exposeInMainWorld('api', {
   cancelReservation: (reservationId) => ipcRenderer.invoke('reservations:cancel', reservationId),
   addPayment: (paymentData) => ipcRenderer.invoke('add-payment', paymentData),
   getReservationPayments: (reservationId) => ipcRenderer.invoke('payments:get-by-reservation', reservationId),
+  getMonthlyBillingPeriods: (reservationId) => ipcRenderer.invoke('reservations:get-monthly-billing-periods', reservationId),
   getReservationDepositMovements: (reservationId) => ipcRenderer.invoke('deposits:get-by-reservation', reservationId),
   reconcileLegacyDeposit: (data) => ipcRenderer.invoke('deposits:reconcile-legacy', data),
   getPaymentReceipt: (receiptIdentifier) => ipcRenderer.invoke('payments:get-receipt', receiptIdentifier),
@@ -71,10 +72,24 @@ contextBridge.exposeInMainWorld('api', {
   deleteReservationCompanion: (companionId) => ipcRenderer.invoke('reservations:delete-companion', companionId),
   autoUpdateRoomStatuses: () => ipcRenderer.invoke('rooms:auto-update-status'),
 
+  // Universal Multi-Room Group Reservations (Master Folio)
+  getAllReservationGroups: (params) => ipcRenderer.invoke('groups:get-all', params),
+  getReservationGroupById: (groupId) => ipcRenderer.invoke('groups:get-by-id', groupId),
+  getGroupInvoiceData: (groupId) => ipcRenderer.invoke('groups:get-invoice-data', groupId),
+  createGroupReservation: (data) => ipcRenderer.invoke('groups:create', data),
+  addRoomsToGroup: (data) => ipcRenderer.invoke('groups:add-rooms', data),
+  addGroupPayment: (data) => ipcRenderer.invoke('groups:add-payment', data),
+  previewGroupCheckout: (groupId, options) => ipcRenderer.invoke('groups:checkout-preview', groupId, options),
+  checkoutGroupReservation: (groupId, options) => ipcRenderer.invoke('groups:checkout', groupId, options),
+  previewGroupExtend: (data) => ipcRenderer.invoke('groups:extend-preview', data),
+  extendGroupReservation: (data) => ipcRenderer.invoke('groups:extend', data),
+  cancelGroupReservation: (data) => ipcRenderer.invoke('groups:cancel', data),
+
   // Guests & Customers
   getAllGuests: (params) => ipcRenderer.invoke('guests:get-all', params),
   getGuestsPaginated: (params) => ipcRenderer.invoke('guests:get-paginated', params),
   getGuestReservationHistory: (guestId) => ipcRenderer.invoke('guests:get-reservation-history', guestId),
+  getGuestAccountStatement: (payload) => ipcRenderer.invoke('guests:get-statement', payload),
   addCustomer: (customerData, requesterRole) => ipcRenderer.invoke('add-customer', { customerData, requesterRole }),
   searchGuest: (query) => ipcRenderer.invoke('guests:search', query),
   setGuestBanStatus: (data) => ipcRenderer.invoke('guests:set-ban-status', data),

@@ -209,6 +209,40 @@ async function init(dbPath) {
       CREATE INDEX IF NOT EXISTS idx_payments_reservation_id ON payments(reservation_id);
       CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(payment_date);
 
+      -- Billing periods are independent from receipts: one month can have many
+      -- partial payments, and an extension may exist before any payment is made.
+      CREATE TABLE IF NOT EXISTS monthly_stay_periods (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        reservation_id INTEGER NOT NULL,
+        period_index INTEGER NOT NULL,
+        period_kind TEXT NOT NULL CHECK (period_kind IN ('month', 'partial_nights')),
+        period_start_date TEXT NOT NULL,
+        period_end_date TEXT NOT NULL,
+        gross_amount REAL NOT NULL DEFAULT 0,
+        discount_amount REAL NOT NULL DEFAULT 0,
+        net_amount REAL NOT NULL DEFAULT 0,
+        parent_period_id INTEGER,
+        is_legacy INTEGER NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY(reservation_id) REFERENCES reservations(id) ON DELETE CASCADE,
+        FOREIGN KEY(parent_period_id) REFERENCES monthly_stay_periods(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_monthly_stay_periods_reservation
+        ON monthly_stay_periods(reservation_id, period_index, id);
+
+      CREATE TABLE IF NOT EXISTS monthly_payment_allocations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        payment_id INTEGER NOT NULL,
+        period_id INTEGER NOT NULL,
+        allocated_amount REAL NOT NULL CHECK (allocated_amount > 0),
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY(payment_id) REFERENCES payments(id) ON DELETE CASCADE,
+        FOREIGN KEY(period_id) REFERENCES monthly_stay_periods(id) ON DELETE CASCADE,
+        UNIQUE(payment_id, period_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_monthly_payment_allocations_period
+        ON monthly_payment_allocations(period_id, payment_id);
+
       -- سجل مستقل لحركات التأمين؛ لا يمثل رصيد التأمين إيراد إقامة أو تحصيلاً يومياً.
       CREATE TABLE IF NOT EXISTS deposit_movements (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -323,6 +357,86 @@ async function init(dbPath) {
         FOREIGN KEY(reservation_id) REFERENCES reservations(id) ON DELETE CASCADE
       );
       CREATE INDEX IF NOT EXISTS idx_reservation_companions_res ON reservation_companions(reservation_id);
+
+      -- جدول الشركات والجهات المتعاقدة (Corporate Accounts)
+      CREATE TABLE IF NOT EXISTS companies (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        cr_number TEXT,
+        vat_number TEXT,
+        contact_person TEXT,
+        phone TEXT,
+        email TEXT,
+        address TEXT,
+        notes TEXT,
+        is_banned INTEGER DEFAULT 0,
+        ban_reason TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_companies_name ON companies(name);
+      CREATE INDEX IF NOT EXISTS idx_companies_cr ON companies(cr_number);
+
+      -- جدول حجوزات المجموعات متعددة الغرف (Master Folio for Multi-Room Reservations)
+      CREATE TABLE IF NOT EXISTS reservation_groups (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        group_code TEXT UNIQUE NOT NULL,
+        primary_guest_id INTEGER,
+        company_id INTEGER,
+        booking_type TEXT NOT NULL DEFAULT 'عادي',
+        check_in_date TEXT NOT NULL,
+        check_out_date TEXT,
+        group_discount_amount REAL NOT NULL DEFAULT 0,
+        group_discount_reason TEXT,
+        status TEXT NOT NULL DEFAULT 'مؤكد',
+        notes TEXT,
+        created_business_date TEXT,
+        user_id INTEGER,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY(primary_guest_id) REFERENCES guests(id),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_reservation_groups_status ON reservation_groups(status, id DESC);
+
+      -- جدول سندات القبض الموحدة للمجموعات (Master Payment Receipts)
+      -- ملاحظة محاسبية: هذا الجدول للتجميع وإصدار السند الموحد فقط؛ وتبقى جداول payments
+      -- هي المصدر الوحيد المعتمد لحساب الإيرادات وتقارير الوردية لمنع الازدواج المالي.
+      CREATE TABLE IF NOT EXISTS group_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        master_receipt_number TEXT UNIQUE NOT NULL,
+        group_id INTEGER NOT NULL,
+        amount REAL NOT NULL,
+        payment_method TEXT NOT NULL DEFAULT 'نقداً',
+        payment_type TEXT NOT NULL DEFAULT 'group_payment',
+        payment_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        business_date TEXT,
+        user_id INTEGER,
+        notes TEXT,
+        FOREIGN KEY(group_id) REFERENCES reservation_groups(id),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_group_payments_group ON group_payments(group_id, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_group_payments_business_date ON group_payments(business_date);
+
+      -- جدول فترات الفوترة / السندات لحجوزات الشركات
+      -- حجز 3 أشهر معاً = سجل واحد (سند واحد)؛ حجز شهر ثم تمديد شهر ثم شهر = 3 سجلات (سند لكل فترة + كشف مجمع للكل)
+      CREATE TABLE IF NOT EXISTS group_billing_cycles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        group_id INTEGER NOT NULL,
+        cycle_index INTEGER NOT NULL,
+        cycle_kind TEXT NOT NULL CHECK (cycle_kind IN ('initial', 'extension')),
+        title TEXT NOT NULL,
+        start_date TEXT NOT NULL,
+        end_date TEXT,
+        months_count INTEGER NOT NULL DEFAULT 1,
+        gross_amount REAL NOT NULL DEFAULT 0,
+        discount_amount REAL NOT NULL DEFAULT 0,
+        net_amount REAL NOT NULL DEFAULT 0,
+        rooms_snapshot_json TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY(group_id) REFERENCES reservation_groups(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_group_billing_cycles_group ON group_billing_cycles(group_id, cycle_index, id);
     `);
 
     // Enable foreign key enforcement (SQLite has it OFF by default)
@@ -375,7 +489,12 @@ async function init(dbPath) {
       { table: 'payments', column: 'period_start_date', sql: 'ALTER TABLE payments ADD COLUMN period_start_date TEXT' },
       { table: 'payments', column: 'period_end_date', sql: 'ALTER TABLE payments ADD COLUMN period_end_date TEXT' },
       { table: 'reservations', column: 'monthly_months_count', sql: 'ALTER TABLE reservations ADD COLUMN monthly_months_count INTEGER DEFAULT 1' },
-      { table: 'guests', column: 'nationality', sql: "ALTER TABLE guests ADD COLUMN nationality TEXT DEFAULT 'سعودي'" }
+      { table: 'guests', column: 'nationality', sql: "ALTER TABLE guests ADD COLUMN nationality TEXT DEFAULT 'سعودي'" },
+      { table: 'reservations', column: 'group_id', sql: 'ALTER TABLE reservations ADD COLUMN group_id INTEGER REFERENCES reservation_groups(id)' },
+      { table: 'reservations', column: 'company_id', sql: 'ALTER TABLE reservations ADD COLUMN company_id INTEGER REFERENCES companies(id)' },
+      { table: 'payments', column: 'group_payment_id', sql: 'ALTER TABLE payments ADD COLUMN group_payment_id INTEGER REFERENCES group_payments(id)' },
+      { table: 'deposit_movements', column: 'group_id', sql: 'ALTER TABLE deposit_movements ADD COLUMN group_id INTEGER REFERENCES reservation_groups(id)' },
+      { table: 'group_payments', column: 'cycle_id', sql: 'ALTER TABLE group_payments ADD COLUMN cycle_id INTEGER REFERENCES group_billing_cycles(id)' }
     ];
     for (const migration of migrations) {
       try {
@@ -386,6 +505,111 @@ async function init(dbPath) {
       } catch (e) {
         console.warn('[DB Migration]:', e.message);
       }
+    }
+
+    // Safe zero-loss migration for legacy databases where reservation_groups had
+    // company_id NOT NULL and lacked primary_guest_id: rebuild table with nullable
+    // company_id + primary_guest_id and backfill every legacy group into guests.
+    try {
+      const rgCols = queryAll('PRAGMA table_info("reservation_groups")');
+      const hasPrimaryGuestCol = rgCols.some((c) => c.name === 'primary_guest_id');
+      const companyCol = rgCols.find((c) => c.name === 'company_id');
+      const needsTableRebuild = !hasPrimaryGuestCol || (companyCol && Number(companyCol.notnull) === 1);
+
+      if (needsTableRebuild) {
+        db.run('PRAGMA foreign_keys = OFF;');
+        db.run('BEGIN TRANSACTION;');
+        try {
+          db.run(`
+            CREATE TABLE reservation_groups_migrated (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              group_code TEXT UNIQUE NOT NULL,
+              primary_guest_id INTEGER,
+              company_id INTEGER,
+              booking_type TEXT NOT NULL DEFAULT 'عادي',
+              check_in_date TEXT NOT NULL,
+              check_out_date TEXT,
+              group_discount_amount REAL NOT NULL DEFAULT 0,
+              group_discount_reason TEXT,
+              status TEXT NOT NULL DEFAULT 'مؤكد',
+              notes TEXT,
+              created_business_date TEXT,
+              user_id INTEGER,
+              created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+              FOREIGN KEY(primary_guest_id) REFERENCES guests(id),
+              FOREIGN KEY(user_id) REFERENCES users(id)
+            );
+          `);
+          const primaryGuestSelect = hasPrimaryGuestCol ? 'primary_guest_id' : 'NULL';
+          db.run(`
+            INSERT INTO reservation_groups_migrated (
+              id, group_code, primary_guest_id, company_id, booking_type,
+              check_in_date, check_out_date, group_discount_amount, group_discount_reason,
+              status, notes, created_business_date, user_id, created_at
+            )
+            SELECT
+              id, group_code, ${primaryGuestSelect}, company_id, booking_type,
+              check_in_date, check_out_date, group_discount_amount, group_discount_reason,
+              status, notes, created_business_date, user_id, created_at
+            FROM reservation_groups;
+          `);
+          db.run('DROP TABLE reservation_groups;');
+          db.run('ALTER TABLE reservation_groups_migrated RENAME TO reservation_groups;');
+          db.run('CREATE INDEX IF NOT EXISTS idx_reservation_groups_primary_guest ON reservation_groups(primary_guest_id);');
+          db.run('CREATE INDEX IF NOT EXISTS idx_reservation_groups_status ON reservation_groups(status, id DESC);');
+          db.run('COMMIT;');
+        } catch (migErr) {
+          try { db.run('ROLLBACK;'); } catch (_) {}
+          throw migErr;
+        } finally {
+          db.run('PRAGMA foreign_keys = ON;');
+        }
+      }
+
+      // Backfill primary_guest_id for any legacy group rows that don't have one yet
+      const orphanGroups = queryAll('SELECT id, company_id FROM reservation_groups WHERE primary_guest_id IS NULL');
+      if (orphanGroups.length > 0) {
+        for (const og of orphanGroups) {
+          let resolvedGuestId = null;
+          if (og.company_id) {
+            const comp = queryOne('SELECT name, phone, is_banned, ban_reason FROM companies WHERE id = ?', [og.company_id]);
+            if (comp && comp.name) {
+              const cleanName = String(comp.name).trim();
+              const cleanPhone = String(comp.phone || '').trim().replace(/[\s\-()]/g, '');
+              let existingGuest = null;
+              if (cleanPhone) {
+                existingGuest = queryOne('SELECT id FROM guests WHERE phone = ? AND name = ? LIMIT 1', [cleanPhone, cleanName]);
+              }
+              if (!existingGuest) {
+                existingGuest = queryOne('SELECT id FROM guests WHERE name = ? LIMIT 1', [cleanName]);
+              }
+              if (existingGuest) {
+                resolvedGuestId = existingGuest.id;
+              } else {
+                const insGuest = db.prepare(
+                  "INSERT INTO guests (name, phone, id_number, nationality, is_banned, ban_reason) VALUES (?, ?, '', 'سعودي', ?, ?)"
+                );
+                insGuest.run([cleanName, cleanPhone, Number(comp.is_banned) === 1 ? 1 : 0, comp.ban_reason || '']);
+                insGuest.free();
+                resolvedGuestId = Number(queryOne('SELECT last_insert_rowid() AS id')?.id || 0);
+              }
+            }
+          }
+          if (!resolvedGuestId) {
+            const firstChild = queryOne('SELECT guest_id FROM reservations WHERE group_id = ? ORDER BY id ASC LIMIT 1', [og.id]);
+            if (firstChild && firstChild.guest_id) {
+              resolvedGuestId = firstChild.guest_id;
+            }
+          }
+          if (resolvedGuestId) {
+            const updGrp = db.prepare('UPDATE reservation_groups SET primary_guest_id = ? WHERE id = ?');
+            updGrp.run([resolvedGuestId, og.id]);
+            updGrp.free();
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[DB Migration reservation_groups primary_guest_id]:', e.message);
     }
 
     const defaultSettings = [
@@ -437,6 +661,11 @@ async function init(dbPath) {
       CREATE INDEX IF NOT EXISTS idx_payments_business_date ON payments(business_date);
       CREATE INDEX IF NOT EXISTS idx_deposit_movements_business_date ON deposit_movements(business_date);
       CREATE INDEX IF NOT EXISTS idx_reservations_created_business_date ON reservations(created_business_date);
+      CREATE INDEX IF NOT EXISTS idx_reservations_group_id ON reservations(group_id);
+      CREATE INDEX IF NOT EXISTS idx_reservation_groups_primary_guest ON reservation_groups(primary_guest_id);
+      CREATE INDEX IF NOT EXISTS idx_reservations_company_id ON reservations(company_id);
+      CREATE INDEX IF NOT EXISTS idx_payments_group_payment_id ON payments(group_payment_id);
+      CREATE INDEX IF NOT EXISTS idx_deposit_movements_group_id ON deposit_movements(group_id);
       CREATE INDEX IF NOT EXISTS idx_reservation_events_business_date ON reservation_events(business_date);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_reservation_events_one_checkin
         ON reservation_events(entity_id, event_type)
@@ -447,6 +676,17 @@ async function init(dbPath) {
       WHEN NEW.business_date IS NULL OR NEW.business_date = '' OR NEW.created_at IS NULL OR NEW.created_at = ''
       BEGIN
         UPDATE payments
+        SET business_date = COALESCE(NULLIF(NEW.business_date, ''),
+              (SELECT current_business_date FROM hotel_business_state WHERE id = 1)),
+            created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE id = NEW.id;
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_group_payments_stamp_business_date
+      AFTER INSERT ON group_payments
+      WHEN NEW.business_date IS NULL OR NEW.business_date = '' OR NEW.created_at IS NULL OR NEW.created_at = ''
+      BEGIN
+        UPDATE group_payments
         SET business_date = COALESCE(NULLIF(NEW.business_date, ''),
               (SELECT current_business_date FROM hotel_business_state WHERE id = 1)),
             created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
